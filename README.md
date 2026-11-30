@@ -4,7 +4,7 @@ A browser app for mapping strain from 4D-STEM data with the exit-wave power ceps
 
 It is a stripped-down offshoot of the [4D-STEM Browser](https://github.com/david-a-muller/4D-STEM-browser), and it replaces our Jupyter-notebook workflow for cepstral strain mapping.
 
-**Live version: [https://david-a-muller.github.io/cepstral-strain-mapper/](https://david-a-muller.github.io/cepstral/)**. Or download `index.html` and open it in any modern browser.
+**Live version: [https://david-a-muller.github.io/cepstral/](https://david-a-muller.github.io/cepstral/)**. Or download `index.html` and open it in any modern browser.
 
 ## How it works
 
