@@ -200,7 +200,8 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padd
     <button class="primary" id="mapBtn" disabled>Map peak positions</button>
     <span class="pair geo"><span>region</span><select id="mapRegion"><option value="all">whole scan</option><option value="mask">inside the threshold mask</option><option value="box">inside the averaging box</option></select></span>
     <span class="pair geo"><span>sub-pixel</span><select id="mapMethod" title="Continuous Fourier transform maximum: |Σ f e^{-2πi q·r}|² maximised by Newton's method at non-integer q (Padgett et al. 2020). Parabolic: 3-point fit to the FFT magnitude, faster but biased toward pixel centres"><option value="cft">continuous FT maximum (Newton)</option><option value="para">parabolic fit to FFT (fast)</option></select></span>
-    <span class="pair geo"><span>log offset</span><input type="number" id="logOff" value="0.1" min="0" step="0.05" title="EWPC = |FFT( hann · log(I − min(I) + offset) )|. Raise it for noisy, low-count data"></span>
+    <span class="pair geo"><span>transform</span><select id="ewTf" title="EWPC: |FFT( hann · log(I − min I + offset) )|, the exit-wave power cepstrum. √: the same with √ in place of log. The log equalises spot intensities, which makes the peaks robust to tilt and thickness, but it also amplifies noise in the near-empty background pixels; √ compresses the dynamic range less and is better behaved for low-count data"><option value="log">EWPC: |FFT(log I)|</option><option value="sqrt">√ variant: |FFT(√I)| (noisy data)</option></select></span>
+    <span class="pair geo"><span>offset</span><input type="number" id="logOff" value="0.1" min="0" step="0.05" title="Added to I − min(I) before the log (or √). Raise it for noisy, low-count data with the log transform"></span>
     <span class="pair geo" title="Optional: lets the readouts give EWPC vector lengths in Å (d = q·λ / (N·Δθ)). Strain does not need it"><span>calibration: kV</span><input type="number" id="calKV" value="" step="10" placeholder="–"><span>mrad/px</span><input type="number" id="calMr" value="" step="0.01" placeholder="–"></span>
     <span class="readout" id="mapInfo"></span>
   </div>
@@ -362,16 +363,17 @@ async function computeEWPC(){
   try{ S.ewpc=new Float32Array(N*K); }catch(e){ throw new Error(`Not enough memory to hold the EWPC of the whole dataset (${(N*K*4/1048576).toFixed(0)} MB). Try a smaller scan or crop the dataset.`); }
   const sum=new Float64Array(K), mx=new Float32Array(K).fill(-Infinity), tot=new Float32Array(N);
   const pool=await getPool(), cs=chunkSize(N,pool.length), jobs=[]; for(let b=0;b<N;b+=cs) jobs.push({b, e:Math.min(N,b+cs)});
-  const logOff=+$("logOff").value>0? +$("logOff").value : 0.1; S.ewpcLogOff=logOff;
-  const ms=await runJobs(jobs, j=>{ const data=new Float32Array(S.data.subarray(j.b*K, j.e*K)); return {msg:{type:"ewpc", ky, kx, n:j.e-j.b, data, logOff}, transfer:[data.buffer]}; },
+  const tf=$("ewTf").value, lv=parseFloat($("logOff").value), logOff= lv>0 || (tf==="sqrt" && lv===0) ? lv : (tf==="sqrt"? 0 : 0.1); S.ewpcLogOff=logOff; S.ewpcTf=tf;
+  const ms=await runJobs(jobs, j=>{ const data=new Float32Array(S.data.subarray(j.b*K, j.e*K)); return {msg:{type:"ewpc", ky, kx, n:j.e-j.b, data, logOff, tf}, transfer:[data.buffer]}; },
     (j,r)=>{ S.ewpc.set(r.out, j.b*K); tot.set(r.tot, j.b); for(let k=0;k<K;k++){ sum[k]+=r.sum[k]; if(r.mx[k]>mx[k]) mx[k]=r.mx[k]; } },
     `Computing EWPC of ${N} patterns${pool.length>1?` on ${pool.length} threads`:""}`);
   const mean=new Float32Array(K); for(let k=0;k<K;k++) mean[k]=sum[k]/N;
   let gm=0; for(let k=0;k<K;k++) if(mx[k]>gm) gm=mx[k];
   S.stats.ewpc={totals:tot, mean, max:mx, gmax:gm>0?gm:1}; S.ewpcMs=ms;
+  $("spaceSeg").querySelector('[data-v="ewpc"]').textContent = tf==="sqrt"? "√-cepstrum" : "EWPC (cepstrum)";
   $("status").textContent=`EWPC computed for ${N} patterns in ${(ms/1000).toFixed(1)} s${pool.length?` (${pool.length} threads)`:""}.`;
 }
-$("logOff").addEventListener("change",async()=>{ if(!S.data) return; try{ await computeEWPC(); S.map=null; S.res=null; renderSpotList(); renderResults(); refreshSteps(); update(true,true); }catch(e){ showError(e); } });
+for(const id of ["logOff","ewTf"]) $(id).addEventListener("change",async()=>{ if(id==="ewTf") $("logOff").value = $("ewTf").value==="sqrt"? 0 : 0.1; if(!S.data) return; try{ await computeEWPC(); S.map=null; S.res=null; renderSpotList(); renderResults(); refreshSteps(); update(true,true); }catch(e){ showError(e); } });
 
 // ---------------------------------------------------------------- virtual images
 function buildMask(d){
@@ -531,12 +533,13 @@ function makePlan(ky,kx){
   return {ky, kx, K, hy:ky>>1, hx:kx>>1, fr:makeFFT1(kx), fc:makeFFT1(ky), win, f:new Float64Array(K), re:new Float64Array(K), im:new Float64Array(K),
     tr:new Float64Array(L), ti:new Float64Array(L), Br:new Float64Array(kx), Bi:new Float64Array(kx), B1r:new Float64Array(kx), B1i:new Float64Array(kx), B2r:new Float64Array(kx), B2i:new Float64Array(kx), d:new Float64Array(7)};
 }
-// EWPC of one pattern: |fftshift(FFT2( hann · log(I − min I + offset) ))|. Leaves the windowed log pattern in pl.f.
-function ewpcOne(src, off, pl, logOff, out, oo){
+// EWPC of one pattern: |fftshift(FFT2( hann · log(I − min I + offset) ))|, or with √ in place of log (tf==="sqrt").
+// Leaves the windowed transformed pattern in pl.f.
+function ewpcOne(src, off, pl, logOff, out, oo, tf){
   const {ky,kx,K,win,f,re,im,tr,ti,fr,fc,hy,hx}=pl; let mn=Infinity;
   for(let k=0;k<K;k++){ const v=src[off+k]; if(v<mn) mn=v; }
   if(!Number.isFinite(mn)) mn=0;
-  for(let k=0;k<K;k++){ let v=src[off+k]; if(!(v===v)) v=mn; const q=Math.log(Math.max(v-mn+logOff,1e-30))*win[k]; f[k]=q; re[k]=q; im[k]=0; }
+  for(let k=0;k<K;k++){ let v=src[off+k]; if(!(v===v)) v=mn; const u=v-mn+logOff, q=(tf==="sqrt"? Math.sqrt(u>0?u:0) : Math.log(u>1e-30?u:1e-30))*win[k]; f[k]=q; re[k]=q; im[k]=0; }
   for(let r=0;r<ky;r++){ const o=r*kx; for(let c=0;c<kx;c++){ tr[c]=re[o+c]; ti[c]=im[o+c]; } fr(tr,ti,false); for(let c=0;c<kx;c++){ re[o+c]=tr[c]; im[o+c]=ti[c]; } }
   for(let c=0;c<kx;c++){ for(let r=0;r<ky;r++){ tr[r]=re[r*kx+c]; ti[r]=im[r*kx+c]; } fc(tr,ti,false); for(let r=0;r<ky;r++){ re[r*kx+c]=tr[r]; im[r*kx+c]=ti[r]; } }
   for(let y=0;y<ky;y++){ const oy=oo+((y+hy)%ky)*kx; for(let x=0;x<kx;x++){ const k=y*kx+x; out[oy+(x+hx)%kx]=Math.sqrt(re[k]*re[k]+im[k]*im[k]); } }
@@ -586,11 +589,11 @@ function coreHandle(m){
   const pl=CORE_PLAN, K=pl.K, n=m.n, src=m.data;
   if(m.type==="ewpc"){
     const out=new Float32Array(n*K), sum=new Float64Array(K), mx=new Float32Array(K).fill(-Infinity), tot=new Float32Array(n);
-    for(let i=0;i<n;i++){ const b=i*K; ewpcOne(src,b,pl,m.logOff,out,b); let t=0; for(let k=0;k<K;k++){ const v=out[b+k]; t+=v; sum[k]+=v; if(v>mx[k]) mx[k]=v; } tot[i]=t; }
+    for(let i=0;i<n;i++){ const b=i*K; ewpcOne(src,b,pl,m.logOff,out,b,m.tf); let t=0; for(let k=0;k<K;k++){ const v=out[b+k]; t+=v; sum[k]+=v; if(v>mx[k]) mx[k]=v; } tot[i]=t; }
     return {out:{out,sum,mx,tot}, transfer:[out.buffer,sum.buffer,mx.buffer,tot.buffer]};
   }
   const ns=m.spots.length, res=new Float32Array(n*ns*5), mag=new Float32Array(K), tmp=new Float64Array(5);
-  for(let i=0;i<n;i++){ ewpcOne(src,i*K,pl,m.logOff,mag,0);
+  for(let i=0;i<n;i++){ ewpcOne(src,i*K,pl,m.logOff,mag,0,m.tf);
     for(let s=0;s<ns;s++){ findPeak(mag,pl,m.spots[s],m.method,tmp,0); res.set(tmp,(i*ns+s)*5); } }
   return {out:{res}, transfer:[res.buffer]};
 }
@@ -898,7 +901,7 @@ async function runMapping(){
   $("mapBtn").disabled=true;
   try{
     const ms=await runJobs(jobs, j=>{ const n=j.e-j.b, data=new Float32Array(n*K); for(let i=0;i<n;i++){ const p=pos[j.b+i]; data.set(S.data.subarray(p*K,(p+1)*K), i*K); }
-        return {msg:{type:"peaks", ky, kx, n, data, logOff:S.ewpcLogOff, spots:wins, method}, transfer:[data.buffer]}; },
+        return {msg:{type:"peaks", ky, kx, n, data, logOff:S.ewpcLogOff, tf:S.ewpcTf, spots:wins, method}, transfer:[data.buffer]}; },
       (j,r)=>{ const res=r.res; for(let i=0;i<j.e-j.b;i++){ const p=pos[j.b+i]; for(let s=0;s<ns;s++){ const o=(i*ns+s)*5, M=out[s]; M.x[p]=res[o]; M.y[p]=res[o+1]; M.val[p]=res[o+2]; M.bg[p]=res[o+3]; M.edge[p]=res[o+4]; } } },
       `Fitting ${ns} EWPC peak${ns>1?"s":""} at ${pos.length} positions`);
     const sp=new Map(); spots.forEach((s,i)=>sp.set(s.id,out[i]));
@@ -1135,7 +1138,7 @@ function openPanelSave(){
   $("sGo").onclick=async()=>{ const which=$("sWhich").value, f=$("sFmt").value, ov=$("sOv").checked, base=`${stemName()}_${which==="both"?"panels":which==="im"?"image":S.space}`; closeModal();
     try{ if(f==="csv"){ await deliver(new Blob([which==="dp"? csvOf(S.dpBuf,S.kx,S.ky) : csvOf(S.img,S.nx,S.ny)]), base+".csv"); return; }
       const c=composite(which, ov); if(f==="png") await deliver(await toBlob(c), base+".png", c);
-      else await deliver(await makePDF(c,[S.name, `Scan ${S.ny} x ${S.nx}, pattern ${S.ky} x ${S.kx}`, `Right: ${S.imgLabel}`, `Left: ${S.space==="ewpc"?"EWPC |FFT(hann*log(I-min+"+S.ewpcLogOff+"))|":"diffraction"} (${$("dpShow").selectedOptions[0].text})`]), base+".pdf"); }
+      else await deliver(await makePDF(c,[S.name, `Scan ${S.ny} x ${S.nx}, pattern ${S.ky} x ${S.kx}`, `Right: ${S.imgLabel}`, `Left: ${S.space==="ewpc"?tfFormula():"diffraction"} (${$("dpShow").selectedOptions[0].text})`]), base+".pdf"); }
     catch(e){ showError(e); } };
 }
 $("saveImBtn").addEventListener("click",openPanelSave);
@@ -1151,7 +1154,8 @@ function resultsFigure(){
     g.fillStyle="#333"; g.font="12px Helvetica, Arial, sans-serif"; g.textBaseline="top"; g.textAlign="left"; g.fillText(`${fmt(el.lo)} ${el.m.u}`, x, cy+13); g.textAlign="right"; g.fillText(`${fmt(el.hi)} ${el.m.u}`, x+mw, cy+13); g.textAlign="center"; g.fillText(el.m.div?"0":fmt((el.lo+el.hi)/2), x+mw/2, cy+13); g.textAlign="left"; });
   return c;
 }
-function settingsJSON(){ const hx=S.kx>>1, hy=S.ky>>1; return JSON.stringify({file:S.name, scan_shape:[S.ny,S.nx], pattern_shape:[S.ky,S.kx], ewpc:`|fftshift(fft2(hanning*log(I-min(I)+${S.ewpcLogOff})))|`, ewpc_centre_xy:[hx,hy],
+function tfFormula(){ return `|fftshift(fft2(hanning*${S.ewpcTf==="sqrt"?"sqrt":"log"}(I-min(I)+${S.ewpcLogOff})))|`; }
+function settingsJSON(){ const hx=S.kx>>1, hy=S.ky>>1; return JSON.stringify({file:S.name, scan_shape:[S.ny,S.nx], pattern_shape:[S.ky,S.kx], ewpc:tfFormula(), ewpc_centre_xy:[hx,hy],
   spots:S.spots.map((s,i)=>({n:i+1, window_x:[s.x0,s.x1], window_y:[s.y0,s.y1], used:s.use, mapped:!!(S.map&&S.map.sp.has(s.id))})), map_region:$("mapRegion").value, subpixel:S.map&&S.map.method,
   reference:S.ref? {x:[Math.min(S.ref.x0,S.ref.x1),Math.max(S.ref.x0,S.ref.x1)], y:[Math.min(S.ref.y0,S.ref.y1),Math.max(S.ref.y0,S.ref.y1)]} : "all valid", reference_stat:$("refStat").value,
   reference_vectors_px:S.res&&S.res.refV, basis_xprime_deg_ccw:+$("basisPhi").value||0, decomposition:$("decomp").value==="right"?"F=RU, eps=U-I":"F=VR, eps=V-I",

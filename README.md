@@ -4,7 +4,7 @@ A browser app for mapping strain from 4D-STEM data with the exit-wave power ceps
 
 It is a stripped-down offshoot of the [4D-STEM Browser](https://github.com/david-a-muller/4D-STEM-browser), and it replaces our Jupyter-notebook workflow for cepstral strain mapping.
 
-**Live version: [https://david-a-muller.github.io/cepstral/](https://david-a-muller.github.io/cepstral/)**. Or download `index.html` and open it in any modern browser.
+**Live version: [https://david-a-muller.github.io/cepstral-strain-mapper/](https://david-a-muller.github.io/cepstral-strain-mapper/)**. Or download `index.html` and open it in any modern browser.
 
 ## How it works
 
@@ -13,6 +13,15 @@ A nanobeam diffraction pattern I(k) of a crystal is a lattice of spots whose int
   EWPC(r) = | FFT( w(k) · log( I(k) − min I + c ) ) |,
 
 where w is a Hann window and c is a small offset, turns it into a real-space-like pattern with sharp peaks at the interatomic vectors. Taking the log separates the lattice periodicity from the slowly varying spot intensities, so the peak positions are insensitive to dynamical diffraction and mistilt (Padgett et al., 2020). Tracking these peaks across the scan gives the local lattice vectors, and comparing them with a reference region gives the strain.
+
+### Transform: log or √
+
+The **transform** menu chooses what is applied to the pattern before the FFT:
+
+- **EWPC, |FFT(log I)|** (default): the exit-wave power cepstrum. The log turns the spot-intensity envelope into an additive term that stays near zero quefrency, so the lattice peaks are robust to tilt, thickness and dynamical intensity changes.
+- **√ variant, |FFT(√I)|**: for noisy, low-count data. The log strongly amplifies the near-empty background pixels between the diffraction spots, where shot noise dominates. √ compresses the dynamic range less, so the background noise carries less weight. It is less robust when the spot intensities vary strongly from one position to the next.
+
+The **offset** is added to I − min(I) before the transform: 0.1 by default for the log, and 0 for √. Changing the transform or the offset recomputes the cepstra, and the peaks must then be mapped again. On the simulated demos, √ roughly halves the strain noise (0.05% against 0.08% RMS in demos 1 and 2; 0.11% against 0.18% in demo 3) with no added bias. Those demos have constant spot intensities, so they do not test the log's advantage, and on real data it is worth trying both. At very low dose, both are limited by counting noise and perform the same.
 
 ## Workflow
 
@@ -27,7 +36,7 @@ Click any strain map to see that position's EWPC with the fitted peaks marked (w
 
 ### Peak fitting
 
-- **Continuous-FT maximum** (default): the peak is the maximum of |Σ f(k) e^(−2πi q·k)|² at non-integer q, where f is the windowed log pattern, as in Padgett et al. (2020). It starts from the integer maximum and takes Newton steps using exact first and second derivatives, so it converges in a few iterations. This works for any pattern size, including non-power-of-two sizes such as 124 × 124 or 130 × 128.
+- **Continuous-FT maximum** (default): the peak is the maximum of |Σ f(k) e^(−2πi q·k)|² at non-integer q, where f is the windowed, transformed pattern (log or √), as in Padgett et al. (2020). It starts from the integer maximum and takes Newton steps using exact first and second derivatives, so it converges in a few iterations. This works for any pattern size, including non-power-of-two sizes such as 124 × 124 or 130 × 128.
 - **Parabolic fit** (faster): a three-point parabola through the FFT magnitude in x and y. It is noisier and biased toward pixel centres. It is there to compare with.
 
 ### Strain
