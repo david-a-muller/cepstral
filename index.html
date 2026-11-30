@@ -1,0 +1,1674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cepstral Strain Mapper</title>
+<style>
+:root{
+  --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --line:#2b303b; --text:#e6e8ec; --muted:#9aa1ad;
+  --accent:#4fb3ff; --accent2:#ffb347; --danger:#ff6b6b;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size:14px; color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:16px;margin:0 8px 0 0;font-weight:650;letter-spacing:.2px}
+header .info{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+button,.btn{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 11px;font:inherit;cursor:pointer}
+button:hover,.btn:hover{border-color:#3d4452;background:#242935}
+button.primary{background:#1d4f78;border-color:#2a6a9e}
+button.primary:hover{background:#245d8c}
+select,input[type=number],input[type=text]{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:4px 6px;font:inherit;font-variant-numeric:tabular-nums}
+input[type=number]{width:72px}
+input[type=range]{accent-color:var(--accent);width:110px}
+main{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:14px 16px}
+.ptpanel{margin:0 16px 14px}
+.ptctl{margin:4px 0 6px}
+.ptnote{color:var(--muted);font-size:12px;margin-bottom:10px}
+.ptgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}
+@media (max-width:1100px){.ptgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ptgrid figure{margin:0;min-width:0}
+.ptgrid canvas{width:100%;height:auto;display:block;background:#000;border-radius:4px}
+.ptgrid #ptErr{background:var(--bg)}
+.ptgrid figcaption{color:var(--muted);font-size:12px;margin-top:4px}
+.ptphwrap{position:relative}
+.ptgrid #ptPS{position:absolute;top:5px;right:5px;width:38%;height:auto;aspect-ratio:1;border:1px solid rgba(255,255,255,.5);border-radius:3px;box-shadow:0 2px 8px rgba(0,0,0,.6);background:#000}
+#ptProbes{display:grid;gap:6px;grid-template-columns:1fr}
+#ptProbes.m2,#ptProbes.m3,#ptProbes.m4{grid-template-columns:1fr 1fr}
+#ptProbes .tile{position:relative}
+#ptProbes .tile span{position:absolute;left:4px;top:2px;font-size:11px;color:#fff;text-shadow:0 0 3px #000}
+@media (max-width:900px){main{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}
+.ptitle{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}
+.ptitle h2{font-size:14px;margin:0;font-weight:600}
+.readout{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.viewwrap{display:flex;justify-content:center;align-items:stretch;gap:6px}
+.hist{flex:0 0 40px;display:flex;flex-direction:column;align-items:center;min-height:0}
+.hist canvas{flex:1 1 auto;width:28px;min-height:0;touch-action:none;cursor:pointer}
+.hlab{font-size:10px;line-height:14px;height:14px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums;text-align:center;width:40px;overflow:visible;display:flex;justify-content:center}
+.view{position:relative;flex:0 1 auto;width:100%;aspect-ratio:var(--ar,1);max-width:calc(62vh * var(--ar,1));background:#000;touch-action:none;user-select:none}
+.view canvas{position:absolute;inset:0;width:100%;height:100%}
+.view canvas.base{image-rendering:pixelated}
+.view canvas.base.smooth{image-rendering:auto}
+.view canvas.ps{position:absolute;inset:auto;top:6px;right:6px;width:34%;height:auto;aspect-ratio:1;border:1px solid rgba(255,255,255,.45);border-radius:3px;box-shadow:0 2px 10px rgba(0,0,0,.6);cursor:crosshair;image-rendering:auto}
+.view canvas.ps.bl{top:auto;right:auto;bottom:6px;left:6px}.view canvas.ps.br{top:auto;bottom:6px}.view canvas.ps.tl{right:auto;left:6px}
+.controls{display:grid;grid-template-columns:auto 1fr;gap:7px 10px;align-items:center;margin-top:12px}
+.controls label.k{color:var(--muted);font-size:12px;white-space:nowrap}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;border-right:1px solid var(--line);padding:5px 10px;background:var(--bg)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:#1d4f78;color:#fff}
+.geo span{color:var(--muted);font-size:12px}
+[hidden]{display:none!important}
+.pair{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.status.keys{padding-top:0;margin-top:-8px}
+.status{padding:0 16px 14px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+#drop{position:fixed;inset:0;background:rgba(15,17,21,.85);border:3px dashed var(--accent);display:none;align-items:center;justify-content:center;font-size:20px;z-index:50}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:40;padding:16px}
+#modal .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;max-width:560px;width:100%;max-height:90vh;overflow:auto}
+#modal h3{margin:0 0 10px;font-size:15px}
+#modal .grid{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;margin:12px 0}
+#modal .hint{color:var(--muted);font-size:12px;line-height:1.45}
+#modal .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+#busy{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#1d4f78;border:1px solid #2a6a9e;padding:8px 14px;border-radius:8px;display:none;z-index:60;font-variant-numeric:tabular-nums}
+.err{color:var(--danger)}
+textarea{width:100%;height:150px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;font:12px ui-monospace,Menlo,Consolas,monospace;padding:8px}
+.empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#666;font-size:13px;text-align:center;padding:20px;pointer-events:none}
+kbd{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padding:0 4px;font-size:11px}
+.wide{margin:0 16px 14px}
+.ctl{margin:4px 0 8px}
+.ptnote{color:var(--muted);font-size:12px;margin-top:8px}
+.hint{color:var(--muted);font-size:12px}
+.steps{display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px 0}
+.step{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 10px 3px 4px;background:var(--panel)}
+.step b{display:inline-block;width:18px;height:18px;line-height:18px;text-align:center;border-radius:50%;background:var(--panel2);color:var(--muted);margin-right:5px;font-weight:600}
+.step.done{color:var(--text)} .step.done b{background:#1f6f43;color:#fff}
+.step.now{color:var(--text);border-color:#2a6a9e} .step.now b{background:#1d4f78;color:#fff}
+.ptitle .seg button{padding:3px 9px;font-size:12px}
+#spotList{grid-column:1 / -1;display:flex;flex-direction:column;gap:3px}
+#spotList:empty{display:none}
+.sp{display:flex;align-items:center;gap:8px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:12px;font-variant-numeric:tabular-nums;cursor:pointer}
+.sp.sel{border-color:var(--accent)}
+.sp .sw{width:18px;height:18px;border-radius:4px;color:#000;font-weight:700;text-align:center;line-height:18px;flex:0 0 auto}
+.sp .t{flex:1 1 auto;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp .t b{color:var(--text);font-weight:500}
+.sp button{padding:1px 7px;font-size:12px}
+.sp .stale{color:var(--accent2)}
+.maps{display:grid;grid-template-columns:repeat(var(--mc,4),minmax(0,1fr));gap:14px;align-items:start}
+@media (max-width:1100px){.maps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.maps figure{margin:0;min-width:0}
+.maps figcaption{font-size:13px;margin-bottom:4px;display:flex;justify-content:space-between;gap:6px}
+.maps figcaption .readout{font-size:11px}
+.mwrap{position:relative;width:100%;aspect-ratio:var(--ar,1);background:#000;cursor:crosshair;touch-action:none;user-select:none}
+.mwrap canvas{position:absolute;inset:0;width:100%;height:100%}
+.mwrap canvas.mb{image-rendering:pixelated}
+.cbar{display:block;width:100%;height:10px;margin-top:5px;border-radius:2px}
+.cbl{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.maps .none{grid-column:1/-1;color:var(--muted);font-size:13px;padding:20px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>Cepstral Strain Mapper</h1>
+  <label class="btn primary" for="file">Open file…</label>
+  <input id="file" type="file" hidden accept=".h5,.hdf5,.emd,.py4dstem,.nxs,.mat,.tif,.tiff,.raw,.npy,.bin,.dat">
+  <select id="demoSel" title="Load a simulated dataset with a known strain field">
+    <option value="">Load demo data…</option>
+    <option value="domains">1. Tetragonal film on a cubic substrate: a/c stripe domains, vacuum above (simulated)</option>
+    <option value="disloc">2. Edge dislocation in a cubic crystal, lattice rotated 4° (simulated)</option>
+    <option value="tmd">3. WS₂–WSe₂ coherent superlattice triangles on amorphous SiNₓ, three lattice orientations (simulated)</option>
+  </select>
+  <button id="saveResBtn" disabled title="Save strain and spot maps as a figure (PNG / PDF), NumPy .npz or CSV">Save results…</button>
+  <span class="info" id="info">EWPC (exit-wave power cepstrum) strain mapping. Opens HDF5 / EMD / py4DSTEM, MATLAB .mat, TIFF stacks, EMPAD .raw, .npy. Drag a file anywhere.</span>
+</header>
+
+<div class="steps" id="steps">
+  <span class="step" data-s="1"><b>1</b> Load data</span>
+  <span class="step" data-s="2"><b>2</b> Pick ≥ 2 EWPC spots</span>
+  <span class="step" data-s="3"><b>3</b> Map peak positions</span>
+  <span class="step" data-s="4"><b>4</b> Set reference region</span>
+</div>
+
+<main>
+  <section class="panel">
+    <div class="ptitle"><h2>Pattern</h2>
+      <div class="seg" id="spaceSeg" title="Diffraction pattern, or its exit-wave power cepstrum |FFT(log I)|"><button data-v="dp">Diffraction</button><button data-v="ewpc" class="on">EWPC (cepstrum)</button></div>
+      <span class="readout" id="dpRead"></span></div>
+    <div class="viewwrap"><div class="view" id="dpView"><canvas class="base" id="dpCan"></canvas><canvas id="dpOv"></canvas><div class="empty" id="dpEmpty">No data loaded</div></div><div class="hist" title="Intensity histogram (log counts) in the displayed scale; drag the lines to set the contrast"><div class="hlab" id="dpHmax"></div><canvas id="dpHist"></canvas><div class="hlab" id="dpHmin"></div></div></div>
+    <div class="controls">
+      <label class="k">Show</label>
+      <div class="row"><select id="dpShow"><option value="probe">Pattern at probe (or box average)</option><option value="mean">Mean pattern</option><option value="max">Max pattern</option></select></div>
+      <label class="k ewonly">Tool</label>
+      <div class="row ewonly"><div class="seg" id="toolSeg"><button data-v="spots" class="on">Spot windows</button><button data-v="det">Virtual detector</button></div></div>
+      <label class="k spotrow">Spots</label>
+      <div class="row spotrow">
+        <button id="spSuggest" title="Find the two strongest non-collinear peaks in the mean EWPC (one of each ± pair) and put windows on them">Suggest spots</button>
+        <button id="spClear">Clear</button>
+        <span class="pair geo"><span>new window ±</span><input type="number" id="spHw" value="4" min="1" max="40" step="1" title="Half-width (px) of a window created by clicking a peak"></span>
+      </div>
+      <div></div><div id="spotList" class="spotrow"></div>
+      <label class="k detrow">Detector</label>
+      <div class="row detrow"><div class="seg" id="detSeg">
+        <button data-v="point">Point</button><button data-v="circle" class="on">Circle</button><button data-v="annulus">Annulus</button><button data-v="rect">Rectangle</button>
+      </div></div>
+      <label class="k detrow">Geometry</label>
+      <div class="row geo detrow" id="geo"></div>
+      <label class="k">Display</label>
+      <div class="row">
+        <select id="dpScale"><option value="lin">Linear</option><option value="sqrt">Sqrt</option><option value="log">Log</option></select>
+        <select id="dpCmap"></select>
+        <div class="seg" id="dpInterp" title="Pixel display"><button data-v="sharp" class="on">Pixels</button><button data-v="smooth">Smooth</button></div>
+        <span class="pair geo ewonly" title="Hide the zero-quefrency peak (radius in px) so the lattice peaks set the contrast"><span>hide centre r</span><input type="number" id="ewHide" value="4" min="0" step="1"></span>
+      </div>
+      <label class="k">Contrast</label>
+      <div class="row"><input type="range" id="dpLo" min="0" max="100" step="0.1" value="0"><input type="range" id="dpHi" min="0" max="100" step="0.05" value="99.9"><span class="readout" id="dpCl"></span></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="ptitle"><h2>Real space</h2><span class="readout" id="imRead"></span></div>
+    <div class="viewwrap"><div class="view" id="imView"><canvas class="base" id="imCan"></canvas><canvas id="imOv"></canvas><div class="empty" id="imEmpty">Open a file or load a demo</div></div><div class="hist" title="Histogram of image values (log counts); drag the lines to set the contrast"><div class="hlab" id="imHmax"></div><canvas id="imHist"></canvas><div class="hlab" id="imHmin"></div></div></div>
+    <div class="controls">
+      <label class="k">Image</label>
+      <div class="row"><select id="imSrc">
+        <option value="spots">Spot windows (cepstral dark field)</option>
+        <option value="ewdet">Virtual detector on the EWPC</option>
+        <option value="dpdet">Virtual detector on the diffraction pattern</option>
+      </select></div>
+      <label class="k">Real-space</label>
+      <div class="row"><div class="seg" id="rsSeg"><button data-v="point" class="on">Point</button><button data-v="rect">Rectangle (avg)</button></div>
+        <span class="readout">x <input type="number" id="px" step="1"> y <input type="number" id="py" step="1"></span></div>
+      <label class="k">Mask</label>
+      <div class="row"><label class="pair"><input type="checkbox" id="mkOn"><span>threshold this image</span></label>
+        <input type="range" id="mkT" min="0" max="100" step="0.5" value="20" title="Keep positions above this percentile of the image shown">
+        <label class="pair"><input type="checkbox" id="mkInv"><span>invert</span></label>
+        <span class="readout" id="mkInfo"></span></div>
+      <label class="k">Display</label>
+      <div class="row"><select id="imCmap"></select><div class="seg" id="imInterp" title="Pixel display"><button data-v="sharp" class="on">Pixels</button><button data-v="smooth">Smooth</button></div><button id="saveImBtn" disabled title="Save the pattern and real-space panels as PNG / PDF / CSV">Save panels…</button></div>
+      <label class="k">Contrast</label>
+      <div class="row"><input type="range" id="imLo" min="0" max="100" step="0.1" value="0.5"><input type="range" id="imHi" min="0" max="100" step="0.05" value="99.5"><span class="readout" id="imCl"></span></div>
+    </div>
+  </section>
+</main>
+
+<section class="panel wide" id="stPanel">
+  <div class="ptitle"><h2>Strain mapping</h2><span class="readout" id="stInfo">Pick at least two EWPC spots, then map their positions.</span></div>
+  <div class="row ctl">
+    <button class="primary" id="mapBtn" disabled>Map peak positions</button>
+    <span class="pair geo"><span>region</span><select id="mapRegion"><option value="all">whole scan</option><option value="mask">inside the threshold mask</option><option value="box">inside the averaging box</option></select></span>
+    <span class="pair geo"><span>sub-pixel</span><select id="mapMethod" title="Continuous Fourier transform maximum: |Σ f e^{-2πi q·r}|² maximised by Newton's method at non-integer q (Padgett et al. 2020). Parabolic: 3-point fit to the FFT magnitude, faster but biased toward pixel centres"><option value="cft">continuous FT maximum (Newton)</option><option value="para">parabolic fit to FFT (fast)</option></select></span>
+    <span class="pair geo"><span>log offset</span><input type="number" id="logOff" value="0.1" min="0" step="0.05" title="EWPC = |FFT( hann · log(I − min(I) + offset) )|. Raise it for noisy, low-count data"></span>
+    <span class="pair geo" title="Optional: lets the readouts give EWPC vector lengths in Å (d = q·λ / (N·Δθ)). Strain does not need it"><span>calibration: kV</span><input type="number" id="calKV" value="" step="10" placeholder="–"><span>mrad/px</span><input type="number" id="calMr" value="" step="0.01" placeholder="–"></span>
+    <span class="readout" id="mapInfo"></span>
+  </div>
+  <div class="row ctl resrow" hidden>
+    <span class="pair geo"><span>view</span><select id="resView"><option value="strain">Strain tensor + rotation</option><option value="princ">Principal strains + dilatation</option><option value="spots">Spot vectors (length, angle)</option><option value="qual">Fit quality (peak / background)</option></select></span>
+    <span class="pair geo" title="Angle of the x′ axis of the strain coordinate frame, counter-clockwise from the detector x axis as displayed"><span>basis x′ at</span><input type="number" id="basisPhi" value="0" step="1"><span>°</span><button id="basisSpot" title="Rotate the strain frame so x′ is parallel to the reference vector of the first used spot">x′ ∥ spot 1</button><button id="basisZero">detector axes</button></span>
+    <span class="pair geo"><span>decomposition</span><select id="decomp" title="Polar decomposition of the measured deformation F (reference → local lattice vectors)"><option value="right">F = R·U, strain U − I (reference frame)</option><option value="left">F = V·R, strain V − I (local frame)</option></select></span>
+  </div>
+  <div class="row ctl resrow" hidden>
+    <span class="pair geo"><span>reference</span><select id="refStat"><option value="median">median</option><option value="mean">mean</option></select><span>over</span><span class="readout" id="refInfo"></span><button id="refAll" title="Use every valid mapped position as the reference">all valid</button><button id="refBox" title="Use the real-space averaging box as the reference region">averaging box</button></span>
+    <span class="pair geo"><span>range ±</span><input type="number" id="rngE" value="5" min="0.01" step="0.5"><span>%</span><input type="number" id="rngT" value="3" min="0.01" step="0.5"><span>°</span><button id="rngAuto" title="Symmetric range covering 98% of the valid values">auto</button></span>
+    <span class="pair geo" title="Hide positions where any used spot's EWPC peak is weaker than this multiple of the window median"><span>min peak/bg</span><input type="number" id="minSnr" value="1.5" min="0" step="0.1"><button id="snrAuto" title="Split the peak/background values into two groups (Otsu threshold on log values), e.g. vacuum vs crystal, and hide the weak group">auto</button></span>
+    <label class="pair geo" title="Hide positions where a peak landed on its window edge (the window is probably too small there)"><input type="checkbox" id="exEdge" checked><span>hide edge hits</span></label>
+    <label class="pair geo"><input type="checkbox" id="useMask"><span>apply threshold mask</span></label>
+    <span class="pair geo"><select id="resCmap"></select></span>
+  </div>
+  <div id="maps" class="maps"></div>
+  <div class="hint ptnote" id="mapHint">Drag on any map to set the reference region; click a map to inspect that position's pattern and fitted peaks.</div>
+</section>
+<div class="status" id="status">Click a peak in the EWPC to put a window on it (drag to draw one by hand). Drag a window to move it, drag its edge to resize. Click or drag in the real-space image to pick the probe position.</div>
+<div class="status keys">Keys: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> nudge the selected spot window (or the detector) · <kbd>Del</kbd> removes the selected window · <kbd>I</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> or arrows move the probe · <kbd>Shift</kbd> ×5</div>
+
+<div id="drop">Drop a 4D-STEM file</div>
+<div id="busy"></div>
+<div id="modal"><div class="box" id="mbox"></div></div>
+
+<script>
+"use strict";
+var CORE_PLAN=null;
+// ---------------------------------------------------------------- state
+const S = {
+  data:null, ewpc:null, ny:0, nx:0, ky:0, kx:0, N:0, K:0, name:"", dataId:0,
+  stats:{dp:null, ewpc:null},            // {totals, mean, max, gmax} per space
+  space:"ewpc", dets:{dp:null, ewpc:null}, det:null, tool:"spots", imSrc:"spots",
+  probe:{x:0,y:0}, rsMode:"point", rsRect:null,
+  img:null, imgW:0, imgH:0, dpBuf:null, dpT:null,
+  spots:[], sel:-1, nextId:1,
+  mask:null, maskFrom:"", map:null, ref:null, res:null,
+};
+const DISP={dp:{scale:"log",cmap:"inferno",lo:0,hi:99.9}, ewpc:{scale:"sqrt",cmap:"inferno",lo:0.5,hi:99.95}};
+const SPC=["#4fb3ff","#ffb347","#7ee081","#ff6bd6","#ffe14f","#b38cff","#5ce1e6","#ff8a65"];
+const $ = id => document.getElementById(id);
+const newDet = () => ({shape:"circle", cx:0, cy:0, r:5, ri:10, ro:20, x0:0, y0:0, x1:10, y1:10});
+S.dets.dp=newDet(); S.dets.ewpc=newDet(); S.det=S.dets.ewpc;
+
+// ---------------------------------------------------------------- colormaps
+const CM_ANCH = {
+  gray:["#000000","#ffffff"],
+  "gray (inverted)":["#ffffff","#000000"],
+  inferno:["#000004","#1b0c41","#4a0c6b","#781c6d","#a52c60","#cf4446","#ed6925","#fb9b06","#f7d13d","#fcffa4"],
+  viridis:["#440154","#482878","#3e4989","#31688e","#26828e","#1f9e89","#35b779","#6ece58","#b5de2b","#fde725"],
+  magma:["#000004","#180f3d","#440f76","#721f81","#9e2f7f","#cd4071","#f1605d","#fd9668","#feca8d","#fcfdbf"],
+  "RdBu (diverging)":["#2166ac","#4393c3","#92c5de","#d1e5f0","#f7f7f7","#fddbc7","#f4a582","#d6604d","#b2182b"],
+  "PuOr (diverging)":["#2d004b","#542788","#8073ac","#b2abd2","#f7f7f7","#fdb863","#e08214","#b35806","#7f3b08"],
+};
+const LUT = {};
+for (const [k,a] of Object.entries(CM_ANCH)){
+  const c = a.map(h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)));
+  const L = new Uint8Array(256*3);
+  for (let i=0;i<256;i++){ const t=i/255*(c.length-1), j=Math.min(c.length-2,Math.floor(t)), f=t-j;
+    for (let q=0;q<3;q++) L[i*3+q]=Math.round(c[j][q]*(1-f)+c[j+1][q]*f); }
+  LUT[k]=L;
+}
+for (const id of ["dpCmap","imCmap","resCmap"]) for (const k of Object.keys(LUT)) $(id).add(new Option(k,k));
+$("dpCmap").value="inferno"; $("imCmap").value="gray"; $("resCmap").value="RdBu (diverging)";
+
+// ---------------------------------------------------------------- busy / modal
+function busy(msg){ const b=$("busy"); if(msg){b.textContent=msg;b.style.display="block";} else b.style.display="none"; }
+const tick = () => new Promise(r=>setTimeout(r,0));
+function modal(html){ $("mbox").innerHTML=html; $("modal").style.display="flex"; }
+function closeModal(){ $("modal").style.display="none"; }
+function showError(e, title="Something went wrong"){ console.error(e); busy(); modal(`<h3 class="err">${title}</h3><div class="hint">${String(e && e.message || e).replace(/</g,"&lt;")}</div><div class="actions"><button onclick="closeModal()">OK</button></div>`); }
+
+// ---------------------------------------------------------------- helpers
+function factorGuess(n){ let best=[1,n]; for(let a=1;a*a<=n;a++) if(n%a===0) best=[a,n/a]; return best; }
+function percentiles(arr, lo, hi){
+  const n=arr.length, step=Math.max(1,Math.floor(n/250000)), tmp=new Float32Array(Math.ceil(n/step)); let j=0;
+  for(let i=0;i<n;i+=step){const v=arr[i]; if(Number.isFinite(v)) tmp[j++]=v;}
+  if(!j) return [0,1,new Float32Array(0)];
+  const s=tmp.subarray(0,j).sort();
+  if(hi<lo){ const t=lo; lo=hi; hi=t; }
+  return [s[Math.floor(lo/100*(j-1))], s[Math.floor(hi/100*(j-1))], s];
+}
+const NANC=[38,40,47];
+function render(canvas, T, w, h, lo, hi, lut){
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+  const ctx=canvas.getContext("2d"), img=ctx.createImageData(w,h), d=img.data;
+  const sc = hi>lo ? 255/(hi-lo) : 0;
+  for(let i=0,n=w*h;i<n;i++){ const t=T[i];
+    if(!(t===t)){ d[i*4]=NANC[0]; d[i*4+1]=NANC[1]; d[i*4+2]=NANC[2]; d[i*4+3]=255; continue; }
+    let v=(t-lo)*sc; v = v<0?0:v>255?255:(v|0); if(!(v>=0)) v=0;
+    d[i*4]=lut[v*3]; d[i*4+1]=lut[v*3+1]; d[i*4+2]=lut[v*3+2]; d[i*4+3]=255; }
+  ctx.putImageData(img,0,0);
+}
+const fmt = v => v===undefined||v===null||!Number.isFinite(v) ? "–" : (Math.abs(v)>=1e4||(Math.abs(v)<1e-2&&v!==0)) ? v.toExponential(3) : (+v.toPrecision(5)).toString();
+const median = a => { if(!a.length) return NaN; const s=Float64Array.from(a).sort(), m=s.length>>1; return s.length&1? s[m] : 0.5*(s[m-1]+s[m]); };
+const meanOf = a => { if(!a.length) return NaN; let s=0; for(const v of a) s+=v; return s/a.length; };
+function lambdaA(kv){ const V=kv*1e3; return 12.2643/Math.sqrt(V*(1+0.97848e-6*V)); }
+// Å per (isotropic) EWPC pixel, or 0 if not calibrated: d = q·λ / (N·Δθ), N = √(kx·ky) after the per-axis rescaling
+function ewpcAperPx(){ const kv=parseFloat($("calKV").value), mr=parseFloat($("calMr").value); return kv>0&&mr>0&&S.K? lambdaA(kv)/(Math.sqrt(S.kx*S.ky)*mr*1e-3) : 0; }
+
+// ---------------------------------------------------------------- worker pool
+let POOL=null;
+function workerSrc(){ return "var CORE_PLAN=null;\n"+[makeFFT1,makePlan,ewpcOne,cftDeriv,findPeak,coreHandle].map(f=>f.toString()).join("\n")+
+  "\nself.onmessage=e=>{ try{ const r=coreHandle(e.data); self.postMessage(r.out,r.transfer); }catch(err){ self.postMessage({error:String(err&&err.message||err)}); } };"; }
+function wcall(w,msg,tr){ return new Promise((res,rej)=>{ w.onmessage=e=>e.data&&e.data.error? rej(new Error(e.data.error)) : res(e.data); w.onerror=err=>{ if(err.preventDefault) err.preventDefault(); rej(new Error("Worker error: "+(err.message||"unknown"))); }; w.postMessage(msg,tr||[]); }); }
+async function getPool(){
+  if(POOL) return POOL;
+  const n=Math.max(1,Math.min(16,(navigator.hardwareConcurrency||4)));
+  try{ const url=URL.createObjectURL(new Blob([workerSrc()],{type:"text/javascript"})), ws=[];
+    for(let i=0;i<n;i++) ws.push(new Worker(url));
+    await Promise.race([wcall(ws[0],{type:"ewpc",ky:2,kx:2,n:1,data:new Float32Array(4),logOff:0.1}), new Promise((_,rej)=>setTimeout(()=>rej(new Error("worker timeout")),4000))]);
+    POOL=ws; }
+  catch(e){ console.warn("Web Workers unavailable; computing on the main thread.", e); POOL=[]; }
+  return POOL;
+}
+async function runJobs(jobs, mk, got, label){
+  const pool=await getPool(); let next=0, done=0; const t0=performance.now(), prog=()=>busy(`${label}… ${Math.round(100*done/jobs.length)}%`);
+  prog(); await tick();
+  if(!pool.length){ for(const j of jobs){ got(j, coreHandle(mk(j).msg).out); done++; if((done&3)===0){ prog(); await tick(); } } }
+  else await Promise.all(pool.map(w=>(async()=>{ while(next<jobs.length){ const j=jobs[next++], {msg,transfer}=mk(j); got(j, await wcall(w,msg,transfer)); done++; prog(); } })()));
+  busy(); return performance.now()-t0;
+}
+const chunkSize = (n, w) => Math.max(4, Math.min(256, Math.ceil(n/(Math.max(1,w)*6))));
+
+// ---------------------------------------------------------------- dataset install
+async function setData(arr, ny, nx, ky, kx, name){
+  const N=ny*nx, K=ky*kx;
+  if(arr.length < N*K) throw new Error(`Array has ${arr.length} elements; expected ${N}×${K} = ${N*K}.`);
+  if(arr instanceof BigInt64Array || arr instanceof BigUint64Array){ const f=new Float32Array(arr.length); for(let i=0;i<arr.length;i++) f[i]=Number(arr[i]); arr=f; }
+  if(ky<4||kx<4) throw new Error(`Patterns of ${ky}×${kx} pixels are too small for an EWPC.`);
+  Object.assign(S,{data:arr, ny, nx, ky, kx, N, K, name, dataId:S.dataId+1, ewpc:null, map:null, res:null, ref:null, mask:null, spots:[], sel:-1});
+  $("mkOn").checked=false; $("basisPhi").value=0; $("dpShow").value="mean"; $("minSnr").value=1.5; document.querySelectorAll(".resrow").forEach(e=>e.hidden=true); $("saveResBtn").disabled=true; $("mapInfo").textContent="";
+  busy("Computing mean / max patterns…"); await tick();
+  const totals=new Float32Array(N), mean=new Float64Array(K), mx=new Float32Array(K).fill(-Infinity);
+  for(let p=0;p<N;p++){ const b=p*K; let t=0;
+    for(let k=0;k<K;k++){ const v=arr[b+k]; t+=v; mean[k]+=v; if(v>mx[k]) mx[k]=v; }
+    totals[p]=t; if((p&1023)===1023){ busy(`Computing mean / max patterns… ${Math.round(100*p/N)}%`); await tick(); } }
+  const meanF=new Float32Array(K); for(let k=0;k<K;k++) meanF[k]=mean[k]/N;
+  let gm=0; for(let k=0;k<K;k++) if(mx[k]>gm) gm=mx[k];
+  S.stats.dp={totals, mean:meanF, max:mx, gmax:gm>0?gm:1};
+  S.img=new Float32Array(N); S.imgW=nx; S.imgH=ny; S.dpBuf=new Float32Array(K); S.dpT=new Float32Array(K);
+  S.dets.dp=newDet(); S.dets.ewpc=newDet(); autoDetector();
+  { const d=S.dets.ewpc; d.shape="rect"; d.cx=kx>>1; d.cy=ky>>1; d.x0=(kx>>1)+6; d.x1=(kx>>1)+12; d.y0=(ky>>1)-3; d.y1=(ky>>1)+3; }
+  S.probe={x:nx>>1, y:ny>>1}; S.rsRect=null;
+  $("dpView").style.setProperty("--ar", kx/ky); $("imView").style.setProperty("--ar", nx/ny);
+  $("dpEmpty").style.display="none"; $("imEmpty").style.display="none";
+  const dt = arr.constructor.name.replace("Array","");
+  $("info").textContent = `${name} — scan ${ny}×${nx} (rows×cols), pattern ${ky}×${kx}, ${dt}, ${(arr.byteLength/1048576).toFixed(0)} MB`;
+  try{ await computeEWPC(); }catch(e){ busy(); throw e; }
+  suggestSpots(true);
+  S.imSrc="spots"; $("imSrc").value="spots"; setSpace("ewpc", true); setTool("spots", true);
+  $("saveImBtn").disabled=false;
+  buildGeoInputs(); syncInputs(); resizeOverlays(); renderSpotList(); renderResults(); refreshSteps();
+  update(true,true);
+}
+async function computeEWPC(){
+  const {N,K,ky,kx}=S;
+  try{ S.ewpc=new Float32Array(N*K); }catch(e){ throw new Error(`Not enough memory to hold the EWPC of the whole dataset (${(N*K*4/1048576).toFixed(0)} MB). Try a smaller scan or crop the dataset.`); }
+  const sum=new Float64Array(K), mx=new Float32Array(K).fill(-Infinity), tot=new Float32Array(N);
+  const pool=await getPool(), cs=chunkSize(N,pool.length), jobs=[]; for(let b=0;b<N;b+=cs) jobs.push({b, e:Math.min(N,b+cs)});
+  const logOff=+$("logOff").value>0? +$("logOff").value : 0.1; S.ewpcLogOff=logOff;
+  const ms=await runJobs(jobs, j=>{ const data=new Float32Array(S.data.subarray(j.b*K, j.e*K)); return {msg:{type:"ewpc", ky, kx, n:j.e-j.b, data, logOff}, transfer:[data.buffer]}; },
+    (j,r)=>{ S.ewpc.set(r.out, j.b*K); tot.set(r.tot, j.b); for(let k=0;k<K;k++){ sum[k]+=r.sum[k]; if(r.mx[k]>mx[k]) mx[k]=r.mx[k]; } },
+    `Computing EWPC of ${N} patterns${pool.length>1?` on ${pool.length} threads`:""}`);
+  const mean=new Float32Array(K); for(let k=0;k<K;k++) mean[k]=sum[k]/N;
+  let gm=0; for(let k=0;k<K;k++) if(mx[k]>gm) gm=mx[k];
+  S.stats.ewpc={totals:tot, mean, max:mx, gmax:gm>0?gm:1}; S.ewpcMs=ms;
+  $("status").textContent=`EWPC computed for ${N} patterns in ${(ms/1000).toFixed(1)} s${pool.length?` (${pool.length} threads)`:""}.`;
+}
+$("logOff").addEventListener("change",async()=>{ if(!S.data) return; try{ await computeEWPC(); S.map=null; S.res=null; renderSpotList(); renderResults(); refreshSteps(); update(true,true); }catch(e){ showError(e); } });
+
+// ---------------------------------------------------------------- virtual images
+function buildMask(d){
+  const {ky,kx}=S, idx=[];
+  if(d.shape==="point"){ const x=Math.min(kx-1,Math.max(0,Math.round(d.cx))), y=Math.min(ky-1,Math.max(0,Math.round(d.cy))); idx.push(y*kx+x); }
+  else if(d.shape==="circle"||d.shape==="annulus"){
+    const ro = d.shape==="circle"? d.r : d.ro, ri = d.shape==="circle"? -1 : d.ri, ro2=ro*ro, ri2=ri<0?-1:ri*ri;
+    const y0=Math.max(0,Math.floor(d.cy-ro)), y1=Math.min(ky-1,Math.ceil(d.cy+ro)), x0=Math.max(0,Math.floor(d.cx-ro)), x1=Math.min(kx-1,Math.ceil(d.cx+ro));
+    for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const r2=(x-d.cx)**2+(y-d.cy)**2; if(r2<=ro2 && r2>=ri2) idx.push(y*kx+x); }
+    if(!idx.length && d.shape==="circle"){ const x=Math.round(d.cx), y=Math.round(d.cy); if(x>=0&&y>=0&&x<kx&&y<ky) idx.push(y*kx+x); }
+  } else {
+    const xa=Math.max(0,Math.ceil(Math.min(d.x0,d.x1)-1e-9)), xb=Math.min(kx-1,Math.floor(Math.max(d.x0,d.x1)+1e-9));
+    const ya=Math.max(0,Math.ceil(Math.min(d.y0,d.y1)-1e-9)), yb=Math.min(ky-1,Math.floor(Math.max(d.y0,d.y1)+1e-9));
+    for(let y=ya;y<=yb;y++) for(let x=xa;x<=xb;x++) idx.push(y*kx+x);
+  }
+  return Int32Array.from(idx);
+}
+function spotIdx(){ const {kx,ky}=S, m=new Uint8Array(S.K), idx=[];
+  for(const s of S.spots) for(let y=Math.max(0,s.y0);y<=Math.min(ky-1,s.y1);y++) for(let x=Math.max(0,s.x0);x<=Math.min(kx-1,s.x1);x++) m[y*kx+x]=1;
+  for(let k=0;k<S.K;k++) if(m[k]) idx.push(k); return Int32Array.from(idx); }
+function sumOver(data, totals, idx, out){
+  const {N,K}=S, n=idx.length; if(!n){ out.fill(0); return; }
+  if(n > K/2){ const inM=new Uint8Array(K); for(let i=0;i<n;i++) inM[idx[i]]=1; const c=[]; for(let k=0;k<K;k++) if(!inM[k]) c.push(k); const ci=Int32Array.from(c), m=ci.length;
+    for(let p=0;p<N;p++){ const b=p*K; let s=totals[p]; for(let i=0;i<m;i++) s-=data[b+ci[i]]; out[p]=s; } }
+  else for(let p=0;p<N;p++){ const b=p*K; let s=0; for(let i=0;i<n;i++) s+=data[b+idx[i]]; out[p]=s; }
+}
+function computeImage(){
+  const src=S.imSrc;
+  if(src==="spots"){ if(!S.spots.length){ S.img.set(S.stats.dp.totals); S.imgLabel="Total intensity (no spot windows yet)"; S.maskCount=0; return; }
+    const idx=spotIdx(); S.maskCount=idx.length; sumOver(S.ewpc, S.stats.ewpc.totals, idx, S.img); S.imgLabel=`Cepstral dark field: EWPC summed over ${S.spots.length} spot window${S.spots.length>1?"s":""}`; }
+  else if(src==="ewdet"){ const idx=buildMask(S.dets.ewpc); S.maskCount=idx.length; sumOver(S.ewpc, S.stats.ewpc.totals, idx, S.img); S.imgLabel="Virtual detector on the EWPC"; }
+  else { const idx=buildMask(S.dets.dp); S.maskCount=idx.length; sumOver(S.data, S.stats.dp.totals, idx, S.img); S.imgLabel="Virtual detector on the diffraction pattern"; }
+}
+function spaceData(){ return S.space==="ewpc"? S.ewpc : S.data; }
+function computeDP(){
+  const {K,nx,ny}=S, data=spaceData(), st=S.stats[S.space], show=$("dpShow").value, out=S.dpBuf;
+  if(show==="mean"){ out.set(st.mean); return; }
+  if(show==="max"){ out.set(st.max); return; }
+  if(S.rsMode==="rect" && S.rsRect){
+    const r=S.rsRect, xa=Math.max(0,Math.min(r.x0,r.x1)), xb=Math.min(nx-1,Math.max(r.x0,r.x1)), ya=Math.max(0,Math.min(r.y0,r.y1)), yb=Math.min(ny-1,Math.max(r.y0,r.y1));
+    out.fill(0); let c=0;
+    for(let y=ya;y<=yb;y++) for(let x=xa;x<=xb;x++){ const b=(y*nx+x)*K; for(let k=0;k<K;k++) out[k]+=data[b+k]; c++; }
+    if(c) for(let k=0;k<K;k++) out[k]/=c; S.rsCount=c; return;
+  }
+  const b=(S.probe.y*nx+S.probe.x)*K; for(let k=0;k<K;k++) out[k]=data[b+k];
+}
+
+// ---------------------------------------------------------------- drawing
+function drawDP(){
+  const {dpBuf:a, dpT:T, K, kx, ky}=S, sc=$("dpScale").value, s=S.stats[S.space].gmax*2e-5;
+  if(sc==="log") for(let k=0;k<K;k++){ const v=a[k]; T[k]=Math.log1p((v>0?v:0)/s); }
+  else if(sc==="sqrt") for(let k=0;k<K;k++){ const v=a[k]; T[k]=Math.sqrt(v>0?v:0); }
+  else T.set(a);
+  const hr=+$("ewHide").value||0;
+  if(S.space==="ewpc" && hr>0){ const hx=kx>>1, hy=ky>>1, r2=hr*hr;
+    for(let y=Math.max(0,Math.floor(hy-hr));y<=Math.min(ky-1,Math.ceil(hy+hr));y++) for(let x=Math.max(0,Math.floor(hx-hr));x<=Math.min(kx-1,Math.ceil(hx+hr));x++) if((x-hx)**2+(y-hy)**2<r2) T[y*kx+x]=NaN; }
+  const [lo,hi,srt]=percentiles(T,+$("dpLo").value,+$("dpHi").value);
+  $("dpCl").textContent=`${(+$("dpLo").value).toFixed(1)}–${(+$("dpHi").value).toFixed(2)}%`;
+  render($("dpCan"),T,kx,ky,lo,hi,LUT[$("dpCmap").value]);
+  let rmn=Infinity, rmx=-Infinity; for(let k=0;k<K;k++){ if(!Number.isFinite(T[k])) continue; const v=a[k]; if(v<rmn) rmn=v; if(v>rmx) rmx=v; }
+  HIST.dp={T, srt, lo, hi, lut:LUT[$("dpCmap").value], rmn, rmx}; drawHist("dp");
+}
+function drawIm(){
+  const {img, imgW:nx, imgH:ny}=S;
+  const [lo,hi,srt]=percentiles(img,+$("imLo").value,+$("imHi").value);
+  $("imCl").textContent=`${(+$("imLo").value).toFixed(1)}–${(+$("imHi").value).toFixed(2)}%`;
+  render($("imCan"),img,nx,ny,lo,hi,LUT[$("imCmap").value]);
+  let rmn=Infinity, rmx=-Infinity; for(const v of img) if(Number.isFinite(v)){ if(v<rmn) rmn=v; if(v>rmx) rmx=v; }
+  HIST.im={T:img, srt, lo, hi, lut:LUT[$("imCmap").value], rmn, rmx}; drawHist("im");
+}
+function ovCtx(id){ const c=$(id), ctx=c.getContext("2d"); ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,c.width,c.height); return ctx; }
+function drawDPOverlay(){ if(!S.data) return; const c=$("dpOv"), ctx=ovCtx("dpOv"); dpOverlayOn(ctx, c.width/S.kx, window.devicePixelRatio||1); }
+function detOverlay(ctx, s, dpr, d, col){
+  const X=x=>(x+0.5)*s, Y=y=>(y+0.5)*s;
+  ctx.save(); ctx.lineWidth=1.5*dpr; ctx.strokeStyle=col; ctx.fillStyle=col==="#4fb3ff"?"rgba(79,179,255,0.18)":"rgba(255,255,255,0.12)";
+  if(d.shape==="point"){ const x=X(Math.round(d.cx)), y=Y(Math.round(d.cy)), r=Math.max(4*dpr, s*0.7);
+    ctx.beginPath(); ctx.arc(x,y,r,0,2*Math.PI); ctx.stroke(); }
+  else if(d.shape==="circle"){ ctx.beginPath(); ctx.arc(X(d.cx),Y(d.cy),d.r*s,0,2*Math.PI); ctx.fill(); ctx.stroke(); }
+  else if(d.shape==="annulus"){ ctx.beginPath(); ctx.arc(X(d.cx),Y(d.cy),d.ro*s,0,2*Math.PI); ctx.arc(X(d.cx),Y(d.cy),d.ri*s,0,2*Math.PI,true); ctx.fill("evenodd");
+    ctx.beginPath(); ctx.arc(X(d.cx),Y(d.cy),d.ro*s,0,2*Math.PI); ctx.stroke(); ctx.beginPath(); ctx.arc(X(d.cx),Y(d.cy),d.ri*s,0,2*Math.PI); ctx.stroke(); }
+  else { const xa=Math.min(d.x0,d.x1), xb=Math.max(d.x0,d.x1), ya=Math.min(d.y0,d.y1), yb=Math.max(d.y0,d.y1), x=xa*s, y=ya*s, w=(xb-xa+1)*s, h=(yb-ya+1)*s;
+    ctx.fillRect(x,y,w,h); ctx.strokeRect(x,y,w,h); ctx.fillStyle=col; for(const [px,py] of [[x,y],[x+w,y],[x,y+h],[x+w,y+h]]) ctx.fillRect(px-3*dpr,py-3*dpr,6*dpr,6*dpr); }
+  ctx.restore();
+}
+function dpOverlayOn(ctx, s, dpr){
+  if(S.space==="dp" || S.tool==="det") detOverlay(ctx, s, dpr, S.det, "#4fb3ff");
+  if(S.space!=="ewpc") return;
+  const hx=S.kx>>1, hy=S.ky>>1, X=x=>(x+0.5)*s, Y=y=>(y+0.5)*s, dim=S.tool==="det";
+  ctx.save(); ctx.globalAlpha=dim?0.45:1;
+  // centre marker
+  ctx.strokeStyle="rgba(255,255,255,0.7)"; ctx.lineWidth=1*dpr; ctx.beginPath(); ctx.moveTo(X(hx)-5*dpr,Y(hy)); ctx.lineTo(X(hx)+5*dpr,Y(hy)); ctx.moveTo(X(hx),Y(hy)-5*dpr); ctx.lineTo(X(hx),Y(hy)+5*dpr); ctx.stroke();
+  const fit = S.map && $("dpShow").value==="probe" && !(S.rsMode==="rect"&&S.rsRect) ? S.probe.y*S.nx+S.probe.x : -1;
+  S.spots.forEach((sp,i)=>{ const col=SPC[i%SPC.length], sel=i===S.sel, x=(sp.x0)*s, y=(sp.y0)*s, w=(sp.x1-sp.x0+1)*s, h=(sp.y1-sp.y0+1)*s, cx=X((sp.x0+sp.x1)/2), cy=Y((sp.y0+sp.y1)/2);
+    ctx.setLineDash([3*dpr,3*dpr]); ctx.strokeStyle=col; ctx.lineWidth=1*dpr; ctx.globalAlpha=(dim?0.45:1)*0.6; ctx.beginPath(); ctx.moveTo(X(hx),Y(hy)); ctx.lineTo(cx,cy); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha=dim?0.45:1;
+    ctx.lineWidth=(sel?2.5:1.5)*dpr; ctx.strokeRect(x,y,w,h);
+    if(sel){ ctx.fillStyle=col; for(const [px,py] of [[x,y],[x+w,y],[x,y+h],[x+w,y+h]]) ctx.fillRect(px-2.5*dpr,py-2.5*dpr,5*dpr,5*dpr); }
+    ctx.font=`600 ${Math.round(11*dpr)}px system-ui,sans-serif`; ctx.fillStyle=col; ctx.textBaseline="bottom"; ctx.fillText(String(i+1), x, y-2*dpr);
+    const m=fit>=0 && S.map.sp.get(sp.id); if(m && Number.isFinite(m.x[fit])){ const fx=X(m.x[fit]), fy=Y(m.y[fit]), r=4*dpr; ctx.strokeStyle="#fff"; ctx.lineWidth=1.5*dpr;
+      ctx.beginPath(); ctx.moveTo(fx-r,fy); ctx.lineTo(fx+r,fy); ctx.moveTo(fx,fy-r); ctx.lineTo(fx,fy+r); ctx.stroke(); ctx.strokeStyle=m.edge[fit]?"#ff6b6b":"#000"; ctx.lineWidth=0.8*dpr; ctx.beginPath(); ctx.arc(fx,fy,r*1.3,0,2*Math.PI); ctx.stroke(); }
+  });
+  ctx.restore();
+}
+function drawImOverlay(){ if(!S.data) return; const c=$("imOv"), ctx=ovCtx("imOv"); imOverlayOn(ctx, c.width/S.nx, window.devicePixelRatio||1); }
+let MASKCAN=null;
+function imOverlayOn(ctx, s, dpr){
+  if(S.mask){ if(!MASKCAN || MASKCAN.key!==S.maskKey){ const c=document.createElement("canvas"); c.width=S.nx; c.height=S.ny; const g=c.getContext("2d"), id=g.createImageData(S.nx,S.ny);
+      for(let p=0;p<S.N;p++) if(!S.mask[p]){ id.data[p*4]=255; id.data[p*4+1]=70; id.data[p*4+2]=70; id.data[p*4+3]=110; } g.putImageData(id,0,0); MASKCAN=c; MASKCAN.key=S.maskKey; }
+    ctx.save(); ctx.imageSmoothingEnabled=false; ctx.drawImage(MASKCAN,0,0,S.nx*s,S.ny*s); ctx.restore(); }
+  if(S.res && S.ref) refOverlay(ctx, s, dpr);
+  ctx.save(); ctx.lineWidth=1.5*dpr; ctx.strokeStyle="#ffb347";
+  if(S.rsMode==="rect" && S.rsRect){ const r=S.rsRect, xa=Math.min(r.x0,r.x1), xb=Math.max(r.x0,r.x1), ya=Math.min(r.y0,r.y1), yb=Math.max(r.y0,r.y1);
+    ctx.fillStyle="rgba(255,179,71,0.18)"; ctx.fillRect(xa*s,ya*s,(xb-xa+1)*s,(yb-ya+1)*s); ctx.strokeRect(xa*s,ya*s,(xb-xa+1)*s,(yb-ya+1)*s); }
+  else crosshair(ctx, (S.probe.x+0.5)*s, (S.probe.y+0.5)*s, Math.max(5*dpr, s*0.6));
+  ctx.restore();
+}
+function crosshair(ctx,x,y,r){ ctx.beginPath(); ctx.arc(x,y,r,0,2*Math.PI); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x-2.2*r,y); ctx.lineTo(x-r,y); ctx.moveTo(x+r,y); ctx.lineTo(x+2.2*r,y); ctx.moveTo(x,y-2.2*r); ctx.lineTo(x,y-r); ctx.moveTo(x,y+r); ctx.lineTo(x,y+2.2*r); ctx.stroke(); }
+function refOverlay(ctx, s, dpr){ const r=S.ref, xa=Math.min(r.x0,r.x1), xb=Math.max(r.x0,r.x1), ya=Math.min(r.y0,r.y1), yb=Math.max(r.y0,r.y1);
+  ctx.save(); ctx.lineWidth=1.5*dpr; ctx.setLineDash([4*dpr,3*dpr]); ctx.strokeStyle="#000"; ctx.strokeRect(xa*s,ya*s,(xb-xa+1)*s,(yb-ya+1)*s);
+  ctx.strokeStyle="#7ee081"; ctx.lineDashOffset=3.5*dpr; ctx.strokeRect(xa*s,ya*s,(xb-xa+1)*s,(yb-ya+1)*s); ctx.restore(); }
+function resizeOverlays(){
+  const dpr=window.devicePixelRatio||1;
+  for(const id of ["dpOv","imOv"]){ const c=$(id), r=c.getBoundingClientRect(); const w=Math.max(1,Math.round(r.width*dpr)), h=Math.max(1,Math.round(r.height*dpr)); if(c.width!==w||c.height!==h){c.width=w;c.height=h;} }
+  drawDPOverlay(); drawImOverlay();
+}
+new ResizeObserver(resizeOverlays).observe($("dpView")); new ResizeObserver(resizeOverlays).observe($("imView"));
+
+// ================================================================ compute core
+// These functions are serialised into Web Workers (via toString), so they may only use each other and CORE_PLAN.
+// 1D complex FFT for any length: radix-2 for powers of two, Bluestein (chirp-z) otherwise. inv = +i exponent, unscaled.
+function makeFFT1(n){
+  const radix2=N=>{ const lg=Math.round(Math.log2(N)), rev=new Uint32Array(N), h=Math.max(1,N>>1), cs=new Float64Array(h), sn=new Float64Array(h);
+    for(let i=0;i<N;i++){ let r=0; for(let b=0;b<lg;b++) r|=((i>>b)&1)<<(lg-1-b); rev[i]=r; }
+    for(let i=0;i<(N>>1);i++){ cs[i]=Math.cos(2*Math.PI*i/N); sn[i]=-Math.sin(2*Math.PI*i/N); }
+    return (re,im,inv)=>{
+      for(let i=0;i<N;i++){ const j=rev[i]; if(j>i){ let t=re[i]; re[i]=re[j]; re[j]=t; t=im[i]; im[i]=im[j]; im[j]=t; } }
+      for(let size=2;size<=N;size<<=1){ const hh=size>>1, st=N/size;
+        for(let s=0;s<N;s+=size) for(let k=0;k<hh;k++){ const wr=cs[k*st], wi=inv?-sn[k*st]:sn[k*st], a=s+k, b=a+hh;
+          const xr=re[b]*wr-im[b]*wi, xi=re[b]*wi+im[b]*wr; re[b]=re[a]-xr; im[b]=im[a]-xi; re[a]+=xr; im[a]+=xi; } } };
+  };
+  if((n&(n-1))===0) return radix2(n);
+  let M=1; while(M<2*n-1) M<<=1;
+  const fm=radix2(M), wr=new Float64Array(n), wi=new Float64Array(n), Br=new Float64Array(M), Bi=new Float64Array(M), ar=new Float64Array(M), ai=new Float64Array(M);
+  for(let k=0;k<n;k++){ const t=Math.PI*((k*k)%(2*n))/n; wr[k]=Math.cos(t); wi[k]=-Math.sin(t); }   // w_k = exp(-iπk²/n)
+  Br[0]=wr[0]; Bi[0]=-wi[0]; for(let k=1;k<n;k++){ Br[k]=Br[M-k]=wr[k]; Bi[k]=Bi[M-k]=-wi[k]; }      // b = conj(w), symmetric
+  fm(Br,Bi,false);
+  return (re,im,inv)=>{ const s=inv?-1:1; ar.fill(0); ai.fill(0);
+    for(let j=0;j<n;j++){ const xr=re[j], xi=s*im[j]; ar[j]=xr*wr[j]-xi*wi[j]; ai[j]=xr*wi[j]+xi*wr[j]; }
+    fm(ar,ai,false);
+    for(let k=0;k<M;k++){ const xr=ar[k], xi=ai[k]; ar[k]=xr*Br[k]-xi*Bi[k]; ai[k]=xr*Bi[k]+xi*Br[k]; }
+    fm(ar,ai,true);
+    for(let k=0;k<n;k++){ const cr=ar[k]/M, ci=ai[k]/M; re[k]=cr*wr[k]-ci*wi[k]; im[k]=s*(cr*wi[k]+ci*wr[k]); } };
+}
+function makePlan(ky,kx){
+  const K=ky*kx, L=Math.max(ky,kx), han=n=>{ const w=new Float64Array(n); if(n===1){ w[0]=1; return w; } for(let i=0;i<n;i++) w[i]=0.5-0.5*Math.cos(2*Math.PI*i/(n-1)); return w; };
+  const wy=han(ky), wx=han(kx), win=new Float64Array(K); for(let y=0;y<ky;y++) for(let x=0;x<kx;x++) win[y*kx+x]=wy[y]*wx[x];   // np.hanning (symmetric)
+  return {ky, kx, K, hy:ky>>1, hx:kx>>1, fr:makeFFT1(kx), fc:makeFFT1(ky), win, f:new Float64Array(K), re:new Float64Array(K), im:new Float64Array(K),
+    tr:new Float64Array(L), ti:new Float64Array(L), Br:new Float64Array(kx), Bi:new Float64Array(kx), B1r:new Float64Array(kx), B1i:new Float64Array(kx), B2r:new Float64Array(kx), B2i:new Float64Array(kx), d:new Float64Array(7)};
+}
+// EWPC of one pattern: |fftshift(FFT2( hann · log(I − min I + offset) ))|. Leaves the windowed log pattern in pl.f.
+function ewpcOne(src, off, pl, logOff, out, oo){
+  const {ky,kx,K,win,f,re,im,tr,ti,fr,fc,hy,hx}=pl; let mn=Infinity;
+  for(let k=0;k<K;k++){ const v=src[off+k]; if(v<mn) mn=v; }
+  if(!Number.isFinite(mn)) mn=0;
+  for(let k=0;k<K;k++){ let v=src[off+k]; if(!(v===v)) v=mn; const q=Math.log(Math.max(v-mn+logOff,1e-30))*win[k]; f[k]=q; re[k]=q; im[k]=0; }
+  for(let r=0;r<ky;r++){ const o=r*kx; for(let c=0;c<kx;c++){ tr[c]=re[o+c]; ti[c]=im[o+c]; } fr(tr,ti,false); for(let c=0;c<kx;c++){ re[o+c]=tr[c]; im[o+c]=ti[c]; } }
+  for(let c=0;c<kx;c++){ for(let r=0;r<ky;r++){ tr[r]=re[r*kx+c]; ti[r]=im[r*kx+c]; } fc(tr,ti,false); for(let r=0;r<ky;r++){ re[r*kx+c]=tr[r]; im[r*kx+c]=ti[r]; } }
+  for(let y=0;y<ky;y++){ const oy=oo+((y+hy)%ky)*kx; for(let x=0;x<kx;x++){ const k=y*kx+x; out[oy+(x+hx)%kx]=Math.sqrt(re[k]*re[k]+im[k]*im[k]); } }
+}
+// |F(u,v)|² and its first and second derivatives, F(u,v) = Σ f[r,c] exp(-2πi (c·u/kx + r·v/ky)) at non-integer (u,v).
+// Separable: row sums over c with weights 1, c, c², then the sum over rows. Result in pl.d = [P, Pu, Pv, Puu, Pvv, Puv, |F|].
+function cftDeriv(pl,u,v){
+  const {ky,kx,f,Br,Bi,B1r,B1i,B2r,B2i,d}=pl, tx=-2*Math.PI/kx, ty=-2*Math.PI/ky;
+  for(let c=0;c<kx;c++){ const a=tx*c*u, cr=Math.cos(a), ci=Math.sin(a); Br[c]=cr; Bi[c]=ci; B1r[c]=c*cr; B1i[c]=c*ci; B2r[c]=c*c*cr; B2i[c]=c*c*ci; }
+  let F0r=0,F0i=0,Fur=0,Fui=0,Fuur=0,Fuui=0,Fvr=0,Fvi=0,Fvvr=0,Fvvi=0,Fuvr=0,Fuvi=0;
+  for(let r=0;r<ky;r++){ const o=r*kx; let s0r=0,s0i=0,s1r=0,s1i=0,s2r=0,s2i=0;
+    for(let c=0;c<kx;c++){ const q=f[o+c]; s0r+=q*Br[c]; s0i+=q*Bi[c]; s1r+=q*B1r[c]; s1i+=q*B1i[c]; s2r+=q*B2r[c]; s2i+=q*B2i[c]; }
+    const Gur=-tx*s1i, Gui=tx*s1r, Guur=-tx*tx*s2r, Guui=-tx*tx*s2i, a=ty*r*v, Ar=Math.cos(a), Ai=Math.sin(a), al=ty*r;
+    const AGr=Ar*s0r-Ai*s0i, AGi=Ar*s0i+Ai*s0r, AGur=Ar*Gur-Ai*Gui, AGui=Ar*Gui+Ai*Gur;
+    F0r+=AGr; F0i+=AGi; Fur+=AGur; Fui+=AGui; Fuur+=Ar*Guur-Ai*Guui; Fuui+=Ar*Guui+Ai*Guur;
+    Fvr+=-al*AGi; Fvi+=al*AGr; Fvvr+=-al*al*AGr; Fvvi+=-al*al*AGi; Fuvr+=-al*AGui; Fuvi+=al*AGur;
+  }
+  d[0]=F0r*F0r+F0i*F0i; d[1]=2*(F0r*Fur+F0i*Fui); d[2]=2*(F0r*Fvr+F0i*Fvi);
+  d[3]=2*(Fur*Fur+Fui*Fui+F0r*Fuur+F0i*Fuui); d[4]=2*(Fvr*Fvr+Fvi*Fvi+F0r*Fvvr+F0i*Fvvi); d[5]=2*(Fur*Fvr+Fui*Fvi+F0r*Fuvr+F0i*Fuvi); d[6]=Math.sqrt(d[0]);
+  return d;
+}
+// Peak in one window (inclusive bounds, fftshifted pixel coords). Returns [x, y, peak |F|, window median, edge flag]
+function findPeak(mag, pl, w, method, out, oo){
+  const {ky,kx,hx,hy}=pl, x0=Math.max(0,w.x0), x1=Math.min(kx-1,w.x1), y0=Math.max(0,w.y0), y1=Math.min(ky-1,w.y1);
+  let bv=-Infinity, bx=x0, by=y0; const vals=[];
+  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const v=mag[y*kx+x]; vals.push(v); if(v>bv){ bv=v; bx=x; by=y; } }
+  vals.sort((a,b)=>a-b); const bg=vals.length? vals[vals.length>>1] : NaN;
+  let edge=(bx===x0||bx===x1||by===y0||by===y1)?1:0;
+  const at=(x,y)=>mag[Math.min(ky-1,Math.max(0,y))*kx+Math.min(kx-1,Math.max(0,x))];
+  const para=(l,c,r)=>{ const dd=l-2*c+r; return dd<0? Math.max(-0.5,Math.min(0.5,(l-r)/(2*dd))) : 0; };
+  let px=bx+para(at(bx-1,by),bv,at(bx+1,by)), py=by+para(at(bx,by-1),bv,at(bx,by+1)), val=bv;
+  if(method==="cft" && !edge){
+    let u=px-hx, v=py-hy; const ua=x0-0.5-hx, ub=x1+0.5-hx, va=y0-0.5-hy, vb=y1+0.5-hy;
+    for(let it=0;it<12;it++){ const d=cftDeriv(pl,u,v); val=d[6];
+      const g1=d[1], g2=d[2], h11=d[3], h22=d[4], h12=d[5], det=h11*h22-h12*h12; let du, dv;
+      if(h11<0 && det>0){ du=-(h22*g1-h12*g2)/det; dv=-(h11*g2-h12*g1)/det; }
+      else { const gn=Math.hypot(g1,g2)||1; du=0.1*g1/gn; dv=0.1*g2/gn; }
+      du=Math.max(-0.5,Math.min(0.5,du)); dv=Math.max(-0.5,Math.min(0.5,dv)); u+=du; v+=dv;
+      if(u<ua||u>ub||v<va||v>vb){ u=Math.max(ua,Math.min(ub,u)); v=Math.max(va,Math.min(vb,v)); edge=1; break; }
+      if(Math.abs(du)<1e-5 && Math.abs(dv)<1e-5) break; }
+    px=u+hx; py=v+hy;
+  }
+  out[oo]=px; out[oo+1]=py; out[oo+2]=val; out[oo+3]=bg; out[oo+4]=edge;
+}
+function coreHandle(m){
+  if(!CORE_PLAN || CORE_PLAN.ky!==m.ky || CORE_PLAN.kx!==m.kx) CORE_PLAN=makePlan(m.ky,m.kx);
+  const pl=CORE_PLAN, K=pl.K, n=m.n, src=m.data;
+  if(m.type==="ewpc"){
+    const out=new Float32Array(n*K), sum=new Float64Array(K), mx=new Float32Array(K).fill(-Infinity), tot=new Float32Array(n);
+    for(let i=0;i<n;i++){ const b=i*K; ewpcOne(src,b,pl,m.logOff,out,b); let t=0; for(let k=0;k<K;k++){ const v=out[b+k]; t+=v; sum[k]+=v; if(v>mx[k]) mx[k]=v; } tot[i]=t; }
+    return {out:{out,sum,mx,tot}, transfer:[out.buffer,sum.buffer,mx.buffer,tot.buffer]};
+  }
+  const ns=m.spots.length, res=new Float32Array(n*ns*5), mag=new Float32Array(K), tmp=new Float64Array(5);
+  for(let i=0;i<n;i++){ ewpcOne(src,i*K,pl,m.logOff,mag,0);
+    for(let s=0;s<ns;s++){ findPeak(mag,pl,m.spots[s],m.method,tmp,0); res.set(tmp,(i*ns+s)*5); } }
+  return {out:{res}, transfer:[res.buffer]};
+}
+
+// ---------------------------------------------------------------- narrow intensity histograms beside the views
+// value axis vertical (min at the bottom), bar length = log(1+count); a colour bar on the left shows the display mapping
+const HIST={dp:null, im:null};
+function drawHist(pfx){
+  const h=HIST[pfx], c=$(pfx+"Hist"); if(!h||!c) return;
+  const dpr=window.devicePixelRatio||1, r=c.getBoundingClientRect(), W=Math.max(1,Math.round(r.width*dpr)), H=Math.max(1,Math.round(r.height*dpr));
+  if(c.width!==W||c.height!==H){ c.width=W; c.height=H; }
+  const ctx=c.getContext("2d"); ctx.clearRect(0,0,W,H);
+  const T=h.T; let mn=Infinity, mx=-Infinity; for(const v of T) if(Number.isFinite(v)){ if(v<mn) mn=v; if(v>mx) mx=v; }
+  const f3=v=>!Number.isFinite(v)?"–":(v===0?"0":(Math.abs(v)>=1e4||Math.abs(v)<1e-2)? v.toExponential(1).replace("e+","e") : String(+v.toPrecision(3)));
+  $(pfx+"Hmax").textContent=f3(h.rmx); $(pfx+"Hmin").textContent=f3(h.rmn);
+  if(!(mx>mn)) return;
+  const nb=Math.max(16,Math.min(160,Math.round(H/2))), cnt=new Float64Array(nb);
+  for(const v of T) if(Number.isFinite(v)) cnt[Math.min(nb-1,Math.floor((v-mn)/(mx-mn)*nb))]++;
+  let cm=0; for(let i=0;i<nb;i++){ cnt[i]=Math.log1p(cnt[i]); if(cnt[i]>cm) cm=cnt[i]; }
+  const cbW=Math.round(6*dpr), x0=cbW+Math.round(2*dpr), bw=W-x0, yOf=v=>H-(v-mn)/(mx-mn)*H; h.mn=mn; h.mx=mx;
+  // colour bar: the colour each value is displayed with
+  for(let y=0;y<H;y++){ const v=mn+(H-y-0.5)/H*(mx-mn); let t=h.hi>h.lo? (v-h.lo)/(h.hi-h.lo) : 0.5; t=t<0?0:t>1?1:t; const i=Math.round(t*255)*3;
+    ctx.fillStyle=`rgb(${h.lut[i]},${h.lut[i+1]},${h.lut[i+2]})`; ctx.fillRect(0,y,cbW,1); }
+  // bars: brighter inside the contrast window
+  for(let i=0;i<nb;i++){ if(!cnt[i]) continue; const v0=mn+i/nb*(mx-mn), v1=mn+(i+1)/nb*(mx-mn), yA=yOf(v1), yB=yOf(v0), inside=v1>h.lo && v0<h.hi;
+    ctx.fillStyle= inside? "rgba(230,232,236,0.85)" : "rgba(154,161,173,0.45)"; ctx.fillRect(x0, yA, Math.max(1,bw*cnt[i]/cm), Math.max(1,yB-yA)); }
+  // contrast limits
+  ctx.fillStyle="#4fb3ff"; for(const v of [h.lo,h.hi]){ if(v<mn||v>mx) continue; const y=Math.round(yOf(v)); ctx.fillRect(0,Math.min(H-1,Math.max(0,y-Math.round(dpr/2))),W,Math.max(1,Math.round(dpr))); }
+}
+new ResizeObserver(()=>{ drawHist("dp"); drawHist("im"); }).observe($("dpHist").parentElement);
+// drag the contrast lines: the value under the pointer → its percentile in the data → the matching slider
+for(const pfx of ["dp","im"]){
+  const c=$(pfx+"Hist"), lo=$(pfx+"Lo"), hi=$(pfx+"Hi"); let drag=null;
+  const valAt=e=>{ const h=HIST[pfx], r=c.getBoundingClientRect(); return h.mn+(1-(e.clientY-r.top)/r.height)*(h.mx-h.mn); };
+  const yOfV=v=>{ const h=HIST[pfx], r=c.getBoundingClientRect(); return r.top+(1-(v-h.mn)/(h.mx-h.mn))*r.height; };
+  const pctOf=v=>{ const s=HIST[pfx].srt; let a=0,b=s.length; while(a<b){ const m=(a+b)>>1; if(s[m]<v) a=m+1; else b=m; } return 100*a/Math.max(1,s.length-1); };
+  const nearest=e=>{ const h=HIST[pfx]; const dl=Math.abs(e.clientY-yOfV(h.lo)), dh=Math.abs(e.clientY-yOfV(h.hi)); return {which: dl<dh? "lo":"hi", d:Math.min(dl,dh)}; };
+  const apply=e=>{ const p=Math.max(0,Math.min(100,pctOf(valAt(e))));
+    if(drag==="lo") lo.value=Math.max(0,Math.min(p, +hi.value-0.2)); else hi.value=Math.min(100,Math.max(p, +lo.value+0.2));
+    if(pfx==="dp") update(false,true); else drawIm(); };
+  c.addEventListener("pointerdown",e=>{ if(!HIST[pfx]||!(HIST[pfx].mx>HIST[pfx].mn)) return; drag=nearest(e).which; c.setPointerCapture(e.pointerId); e.preventDefault(); apply(e); });
+  c.addEventListener("pointermove",e=>{ if(!HIST[pfx]||!(HIST[pfx].mx>HIST[pfx].mn)) return; if(drag) apply(e); else c.style.cursor= nearest(e).d<8? "ns-resize" : "pointer"; });
+  const end=()=>{ drag=null; }; c.addEventListener("pointerup",end); c.addEventListener("pointercancel",end);
+}
+
+function autoDetector(){
+  // locate the bright-field disk in the mean pattern: centroid of pixels above 50% of max
+  const m=S.stats.dp.mean, {ky, kx}=S; let mx=-Infinity; for(const v of m) if(v>mx) mx=v;
+  let mn=Infinity; for(const v of m) if(v<mn) mn=v;
+  const thr=mn+0.5*(mx-mn); let sx=0,sy=0,sw=0,cnt=0;
+  for(let y=0;y<ky;y++) for(let x=0;x<kx;x++){ const v=m[y*kx+x]; if(v>=thr){ const w=v-thr; sx+=w*x; sy+=w*y; sw+=w; cnt++; } }
+  const cx = sw>0? sx/sw : (kx-1)/2, cy = sw>0? sy/sw : (ky-1)/2;
+  let r = Math.max(1, Math.sqrt(cnt/Math.PI));
+  if(cnt > 0.5*ky*kx) r = Math.min(kx,ky)/8;
+  const edge=Math.min(cx,cy,kx-1-cx,ky-1-cy);
+  const d=S.dets.dp; d.cx=+cx.toFixed(1); d.cy=+cy.toFixed(1); d.r=+r.toFixed(1);
+  d.ri=+Math.min(1.3*r+1, edge*0.6).toFixed(1); d.ro=+Math.max(d.ri+1, Math.min(3.5*r, edge)).toFixed(1);
+  // refine the radius from the edge: azimuthal profile (¼-px bins) crosses halfway between the disk plateau and the background
+  { const r0=r, bw=0.25, nb=Math.ceil(Math.min(kx,ky)/bw), sum=new Float64Array(nb), n=new Float64Array(nb);
+    for(let y=0;y<ky;y++) for(let x=0;x<kx;x++){ const b=Math.floor(Math.hypot(x-cx,y-cy)/bw); if(b<nb){ sum[b]+=m[y*kx+x]; n[b]++; } }
+    const prof=i=>n[i]? sum[i]/n[i] : NaN, avg=(ra,rb)=>{ let s=0,c=0; for(let i=Math.floor(ra/bw); i<Math.min(nb,Math.ceil(rb/bw)); i++) if(n[i]){ s+=sum[i]; c+=n[i]; } return c? s/c : NaN; };
+    const plat=avg(0,0.6*r0), bg=avg(1.35*r0,1.7*r0), half=(plat+(Number.isFinite(bg)?bg:0))/2;
+    if(Number.isFinite(plat) && r0>2){ let prev=null;
+      for(let i=Math.floor(0.5*r0/bw); i<Math.min(nb,Math.ceil(1.5*r0/bw)); i++){ const v=prof(i); if(!Number.isFinite(v)) continue;
+        if(prev && prev[1]>=half && v<half){ const rr=(prev[0]+(prev[1]-half)/(prev[1]-v)*((i+0.5)*bw-prev[0])); if(rr>0.6*r0 && rr<1.4*r0) r=rr; break; }
+        prev=[(i+0.5)*bw, v]; } } }
+  S.bf={cx,cy,r}; 
+  d.x0=+(cx-r).toFixed(1); d.x1=+(cx+r).toFixed(1); d.y0=+(cy-r).toFixed(1); d.y1=+(cy+r).toFixed(1);
+}
+
+// ---------------------------------------------------------------- update loop (rAF-coalesced)
+let pend={v:false,d:false}, raf=0;
+function update(v,d){ pend.v=pend.v||v; pend.d=pend.d||d; if(!raf) raf=requestAnimationFrame(doUpdate); }
+function doUpdate(){
+  raf=0; if(!S.data){pend={v:false,d:false};return;}
+  if(pend.v){ computeImage(); drawIm(); }
+  if(pend.d){ computeDP(); drawDP(); }
+  pend={v:false,d:false};
+  drawDPOverlay(); drawImOverlay(); syncInputs(); drawMapOverlays();
+  const pos = S.rsMode==="rect"&&S.rsRect ? `avg of ${S.rsCount||0} positions` : `probe (${S.probe.x}, ${S.probe.y})`;
+  let t=`${S.imgLabel||""} · ${pos}`;
+  if(S.map && !(S.rsMode==="rect"&&S.rsRect)){ const p=S.probe.y*S.nx+S.probe.x, hx=S.kx>>1, hy=S.ky>>1, parts=[];
+    S.spots.forEach((sp,i)=>{ const m=S.map.sp.get(sp.id); if(m && Number.isFinite(m.x[p])) parts.push(`spot ${i+1}: (${(m.x[p]-hx).toFixed(2)}, ${(m.y[p]-hy).toFixed(2)}) px, peak/bg ${(m.val[p]/m.bg[p]).toFixed(1)}${m.edge[p]?" (edge!)":""}`); });
+    if(parts.length) t+=" · "+parts.join(" · "); }
+  $("status").textContent=t;
+}
+
+// ---------------------------------------------------------------- geometry inputs, segments, display state
+function buildGeoInputs(){
+  const sh=S.det.shape, g=$("geo"), F=(k,l)=>`<span>${l}</span><input type="number" step="0.5" data-k="${k}">`;
+  g.innerHTML = sh==="point" ? F("cx","x")+F("cy","y") : sh==="circle" ? F("cx","x")+F("cy","y")+F("r","r")
+    : sh==="annulus" ? F("cx","x")+F("cy","y")+F("ri","r in")+F("ro","r out") : F("x0","x0")+F("y0","y0")+F("x1","x1")+F("y1","y1");
+  g.querySelectorAll("input").forEach(inp=>inp.addEventListener("input",()=>{ const v=parseFloat(inp.value); if(Number.isFinite(v)){ S.det[inp.dataset.k]=v; if(S.det.ri>S.det.ro) S.det.ri=S.det.ro; useDetImage(); update(true,false);} }));
+  $("detSeg").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.v===sh));
+}
+function syncInputs(){
+  $("geo").querySelectorAll("input").forEach(inp=>{ if(document.activeElement!==inp) inp.value=+(+S.det[inp.dataset.k]).toFixed(2); });
+  if(document.activeElement!==$("px")) $("px").value=S.probe.x;
+  if(document.activeElement!==$("py")) $("py").value=S.probe.y;
+}
+function segment(id, cb){ $(id).addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; $(id).querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b)); cb(b.dataset.v); }); }
+function segSet(id,v){ $(id).querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.v===v)); }
+function rowsVisibility(){
+  const ew=S.space==="ewpc";
+  document.querySelectorAll(".ewonly").forEach(e=>e.hidden=!ew);
+  document.querySelectorAll(".spotrow").forEach(e=>e.hidden=!(ew && S.tool==="spots"));
+  document.querySelectorAll(".detrow").forEach(e=>e.hidden=ew && S.tool!=="det");
+}
+function setSpace(v, quiet){
+  if(S.space!==v){ DISP[S.space]={scale:$("dpScale").value, cmap:$("dpCmap").value, lo:+$("dpLo").value, hi:+$("dpHi").value}; }
+  S.space=v; S.det=S.dets[v]; const D=DISP[v];
+  $("dpScale").value=D.scale; $("dpCmap").value=D.cmap; $("dpLo").value=D.lo; $("dpHi").value=D.hi;
+  segSet("spaceSeg",v); rowsVisibility(); buildGeoInputs();
+  if(!quiet && S.data) update(false,true);
+}
+function setTool(v, quiet){ S.tool=v; segSet("toolSeg",v); rowsVisibility(); if(!quiet && S.data){ if(v==="det") useDetImage(); else if(S.spots.length) setImSrc("spots"); update(true,true); } }
+function setImSrc(v){ if(S.imSrc!==v){ S.imSrc=v; $("imSrc").value=v; update(true,false); } }
+function useDetImage(){ setImSrc(S.space==="dp"?"dpdet":"ewdet"); }
+segment("spaceSeg", v=>{ setSpace(v); if(v==="dp" && S.imSrc!=="dpdet") useDetImage(); else if(v==="ewpc" && S.imSrc==="dpdet") setImSrc(S.tool==="det"?"ewdet":"spots"); });
+segment("toolSeg", v=>setTool(v));
+segment("detSeg", v=>{ const d=S.det, cx=d.shape==="rect"?(d.x0+d.x1)/2:d.cx, cy=d.shape==="rect"?(d.y0+d.y1)/2:d.cy;
+  if(v==="rect" && d.shape!=="rect"){ const r=d.shape==="annulus"?d.ro:d.shape==="circle"?d.r:3; d.x0=cx-r; d.x1=cx+r; d.y0=cy-r; d.y1=cy+r; }
+  if(v!=="rect" && d.shape==="rect"){ d.cx=cx; d.cy=cy; }
+  d.shape=v; buildGeoInputs(); useDetImage(); update(true,false); });
+segment("dpInterp", v=>$("dpCan").classList.toggle("smooth", v==="smooth"));
+segment("imInterp", v=>$("imCan").classList.toggle("smooth", v==="smooth"));
+segment("rsSeg", v=>{ S.rsMode=v; if(v==="rect"&&!S.rsRect&&S.data){ const {x,y}=S.probe, h=Math.max(1,Math.round(Math.min(S.nx,S.ny)/16)); S.rsRect={x0:x-h,y0:y-h,x1:x+h,y1:y+h}; } update(false,true); });
+$("imSrc").addEventListener("change",()=>{ const v=$("imSrc").value; S.imSrc=v;
+  if(v==="dpdet") setSpace("dp"); else { setSpace("ewpc"); setTool(v==="ewdet"?"det":"spots", true); }
+  update(true,true); });
+for(const id of ["dpShow","dpScale","dpCmap","dpLo","dpHi","ewHide"]) $(id).addEventListener("input",()=>update(false,true));
+for(const id of ["imCmap","imLo","imHi"]) $(id).addEventListener("input",()=>{ if(S.data) drawIm(); });
+for(const id of ["px","py"]) $(id).addEventListener("input",()=>{ const x=parseInt($("px").value), y=parseInt($("py").value); if(Number.isFinite(x)&&Number.isFinite(y)) setProbe(x,y); });
+function setProbe(x,y){ if(!S.data) return; x=Math.max(0,Math.min(S.nx-1,x)); y=Math.max(0,Math.min(S.ny-1,y)); if(x===S.probe.x&&y===S.probe.y&&S.rsMode==="point") return; S.probe={x,y}; if($("dpShow").value!=="probe") $("dpShow").value="probe"; update(false,true); }
+
+// ---------------------------------------------------------------- spot windows
+function spotsChanged(selIdx){ if(selIdx!==undefined) S.sel=selIdx; if(S.spots.length) setImSrc("spots"); renderSpotList(); update(true,true); refreshSteps(); if(S.map) renderResults(); }
+function winEq(a,b){ return a.x0===b.x0&&a.x1===b.x1&&a.y0===b.y0&&a.y1===b.y1; }
+function isStale(sp){ const m=S.map&&S.map.sp.get(sp.id); return m? !winEq(m.win,sp) : !!S.map; }
+function spotVecLabel(sp){ const hx=S.kx>>1, hy=S.ky>>1, cx=(sp.x0+sp.x1)/2-hx, cy=(sp.y0+sp.y1)/2-hy, sc=Math.sqrt(S.kx*S.ky), L=Math.hypot(cx*sc/S.kx, cy*sc/S.ky), A=ewpcAperPx();
+  return `centre (${fmt(cx)}, ${fmt(cy)}) px · |q| ≈ ${L.toFixed(1)} px${A?` = ${(L*A).toFixed(2)} Å`:""} · ${sp.x1-sp.x0+1}×${sp.y1-sp.y0+1} window`; }
+function renderSpotList(){
+  const L=$("spotList"); L.innerHTML="";
+  S.spots.forEach((sp,i)=>{ const d=document.createElement("div"); d.className="sp"+(i===S.sel?" sel":"");
+    const st=S.map && isStale(sp);
+    d.innerHTML=`<span class="sw" style="background:${SPC[i%SPC.length]}">${i+1}</span><span class="t"><b>Spot ${i+1}</b> · ${spotVecLabel(sp)}${st?` · <span class="stale">${S.map.sp.has(sp.id)?"moved since mapping":"not mapped yet"}</span>`:""}</span>
+      <label class="pair" title="Use this spot in the strain fit"><input type="checkbox" ${sp.use?"checked":""}><span>use</span></label><button title="Remove this window">✕</button>`;
+    d.addEventListener("click",e=>{ if(e.target.closest("button")){ S.spots.splice(i,1); S.sel=Math.min(S.sel,S.spots.length-1); if(S.res){ computeStrain(); } spotsChanged(); return; }
+      if(e.target.type==="checkbox"){ sp.use=e.target.checked; if(S.map){ computeStrain(); renderResults(); } refreshSteps(); return; }
+      if(e.target.closest("label")) return;
+      S.sel=i; renderSpotList(); drawDPOverlay(); });
+    L.appendChild(d); });
+  const n=S.spots.length; $("mapBtn").disabled=!S.data||!n; $("mapBtn").textContent=n? `Map peak positions (${n} spot${n>1?"s":""})` : "Map peak positions";
+}
+function makeWindow(cx,cy,hw){ const {kx,ky}=S; return {id:S.nextId++, x0:Math.max(0,cx-hw), x1:Math.min(kx-1,cx+hw), y0:Math.max(0,cy-hw), y1:Math.min(ky-1,cy+hw), use:true}; }
+// local maximum of the displayed pattern near (x,y), outside the hidden centre
+function snapPeak(x,y,rad){ const {kx,ky}=S, a=S.dpBuf, hx=kx>>1, hy=ky>>1, hr=Math.max(1,+$("ewHide").value||0); let best=-Infinity, bx=Math.round(x), by=Math.round(y);
+  for(let yy=Math.max(0,Math.round(y-rad));yy<=Math.min(ky-1,Math.round(y+rad));yy++) for(let xx=Math.max(0,Math.round(x-rad));xx<=Math.min(kx-1,Math.round(x+rad));xx++){
+    if((xx-hx)**2+(yy-hy)**2<hr*hr) continue; const v=a[yy*kx+xx]; if(v>best){ best=v; bx=xx; by=yy; } }
+  return [bx,by]; }
+function suggestSpots(silent){
+  if(!S.stats.ewpc) return; const box=boxMeanEWPC(), m=box||S.stats.ewpc.mean, {kx,ky}=S, hx=kx>>1, hy=ky>>1, rmin=Math.max(3,+$("ewHide").value||0)+1, rmax=0.45*Math.min(kx,ky), C=[];
+  for(let y=3;y<ky-3;y++) for(let x=3;x<kx-3;x++){ const dx=x-hx, dy=y-hy, r=Math.hypot(dx,dy); if(r<rmin||r>rmax) continue; if(!(dy<0||(dy===0&&dx>0))) continue; // one of each ± pair
+    const v=m[y*kx+x]; let ok=true; for(let j=-2;j<=2&&ok;j++) for(let i=-2;i<=2;i++){ if((i||j) && m[(y+j)*kx+x+i]>v){ ok=false; break; } } if(!ok) continue;
+    let s=0,c=0; for(let j=-5;j<=5;j++) for(let i=-5;i<=5;i++){ const rr=Math.hypot(i,j); if(rr<3.5||rr>5.5) continue; const yy=y+j, xx=x+i; if(yy<0||xx<0||yy>=ky||xx>=kx) continue; s+=m[yy*kx+xx]; c++; }
+    C.push({x,y,dx,dy,r,score:v/((s/c)||1)}); }
+  C.sort((a,b)=>b.score-a.score);
+  if(!silent && S.data) $("status").textContent = box? "Spots suggested from the EWPC averaged over the real-space box." : "Spots suggested from the mean EWPC of the whole scan. With several grains, draw a Rectangle (avg) box inside one grain first.";
+  if(!C.length || C[0].score<1.05){ if(!silent) modal(`<h3>No lattice peaks found</h3><div class="hint">The mean EWPC has no clear peaks outside the centre. Click on a peak to place a window by hand, or average over a crystalline region first (Real-space → Rectangle).</div><div class="actions"><button onclick="closeModal()">OK</button></div>`); return; }
+  const a=C[0], b=C.find(c=>c!==a && Math.abs(a.dx*c.dy-a.dy*c.dx)/(a.r*c.r)>0.5 && c.score>1.05);
+  const hw=Math.max(1, +$("spHw").value || Math.max(3,Math.round(0.25*Math.min(a.r,b?b.r:a.r))));
+  S.spots=[makeWindow(a.x,a.y,hw)]; if(b) S.spots.push(makeWindow(b.x,b.y,hw)); S.sel=-1;
+  if(!silent) spotsChanged();
+}
+$("spSuggest").addEventListener("click",()=>{ if(S.data){ suggestSpots(false); setTool("spots"); } });
+$("spClear").addEventListener("click",()=>{ S.spots=[]; S.sel=-1; spotsChanged(); });
+function hitSpot(p){ const tol=6/p.s;
+  for(let i=S.spots.length-1;i>=0;i--){ const s=S.spots[i], L=s.x0-0.5, R=s.x1+0.5, T=s.y0-0.5, B=s.y1+0.5;
+    const nl=Math.abs(p.x-L)<tol, nr=Math.abs(p.x-R)<tol, nt=Math.abs(p.y-T)<tol, nb=Math.abs(p.y-B)<tol, inY=p.y>T-tol&&p.y<B+tol, inX=p.x>L-tol&&p.x<R+tol;
+    let h=""; if(nt&&inX) h+="t"; if(nb&&inX) h+="b"; if(nl&&inY) h+="l"; if(nr&&inY) h+="r";
+    if(h) return {i, h:"e"+h}; if(p.x>L&&p.x<R&&p.y>T&&p.y<B) return {i, h:"move"}; }
+  return null; }
+
+// ---------------------------------------------------------------- pointer: pattern view
+function toData(e, viewId, nx){ const r=$(viewId).getBoundingClientRect(), s=r.width/nx; return {x:(e.clientX-r.left)/s-0.5, y:(e.clientY-r.top)/s-0.5, s}; }
+function hitTest(p){
+  const d=S.det, tol=9/p.s;
+  if(d.shape==="point"){ return Math.hypot(p.x-d.cx,p.y-d.cy)<Math.max(tol*1.5,1.5)?"move":null; }
+  if(d.shape==="circle"){ const r=Math.hypot(p.x-d.cx,p.y-d.cy); if(Math.abs(r-d.r)<tol) return "r"; return r<d.r?"move":null; }
+  if(d.shape==="annulus"){ const r=Math.hypot(p.x-d.cx,p.y-d.cy); if(Math.abs(r-d.ro)<tol) return "ro"; if(Math.abs(r-d.ri)<tol) return "ri"; return r<d.ro?"move":null; }
+  const L=Math.min(d.x0,d.x1)-0.5, R=Math.max(d.x0,d.x1)+0.5, T=Math.min(d.y0,d.y1)-0.5, B=Math.max(d.y0,d.y1)+0.5;
+  const nl=Math.abs(p.x-L)<tol, nr=Math.abs(p.x-R)<tol, nt=Math.abs(p.y-T)<tol, nb=Math.abs(p.y-B)<tol, inY=p.y>T-tol&&p.y<B+tol, inX=p.x>L-tol&&p.x<R+tol;
+  let h=""; if(nt&&inX) h+="t"; if(nb&&inX) h+="b"; if(nl&&inY) h+="l"; if(nr&&inY) h+="r";
+  if(h) return "e"+h; return (p.x>L&&p.x<R&&p.y>T&&p.y<B)?"move":null;
+}
+const CURS={move:"move",r:"ew-resize",ro:"ew-resize",ri:"ew-resize",et:"ns-resize",eb:"ns-resize",el:"ew-resize",er:"ew-resize",etl:"nwse-resize",ebr:"nwse-resize",etr:"nesw-resize",ebl:"nesw-resize"};
+const spotMode=()=>S.space==="ewpc" && S.tool==="spots";
+let dpDrag=null;
+$("dpView").addEventListener("pointerdown",e=>{
+  if(!S.data) return; const p=toData(e,"dpView",S.kx);
+  if(spotMode()){ const hit=hitSpot(p);
+    if(hit){ S.sel=hit.i; dpDrag={kind:"spot", i:hit.i, h:hit.h, p0:p, s0:{...S.spots[hit.i]}}; renderSpotList(); drawDPOverlay(); }
+    else dpDrag={kind:"new", p0:p};
+    $("dpView").setPointerCapture(e.pointerId); e.preventDefault(); return; }
+  let h=hitTest(p); const d=S.det;
+  if(!h){ if(d.shape==="rect"){ d.x0=d.x1=Math.round(p.x); d.y0=d.y1=Math.round(p.y); h="draw"; } else { d.cx=+p.x.toFixed(1); d.cy=+p.y.toFixed(1); h="move"; } }
+  useDetImage(); update(true,false);
+  dpDrag={kind:"det", h, p0:p, d0:{...d}}; $("dpView").setPointerCapture(e.pointerId); e.preventDefault();
+});
+$("dpView").addEventListener("pointermove",e=>{
+  if(!S.data) return; const p=toData(e,"dpView",S.kx), xi=Math.round(p.x), yi=Math.round(p.y);
+  if(xi>=0&&yi>=0&&xi<S.kx&&yi<S.ky){ const hx=S.kx>>1, hy=S.ky>>1;
+    $("dpRead").textContent = S.space==="ewpc" ? `(x ${xi}, y ${yi}) = ${fmt(S.dpBuf[yi*S.kx+xi])} · q = (${xi-hx}, ${yi-hy}) px` : `(x ${xi}, y ${yi}) = ${fmt(S.dpBuf[yi*S.kx+xi])}`; }
+  if(!dpDrag){ $("dpView").style.cursor = spotMode()? ({move:"move",et:"ns-resize",eb:"ns-resize",el:"ew-resize",er:"ew-resize",etl:"nwse-resize",ebr:"nwse-resize",etr:"nesw-resize",ebl:"nesw-resize"}[(hitSpot(p)||{}).h]||"crosshair") : (CURS[hitTest(p)]||"crosshair"); return; }
+  const dx=p.x-dpDrag.p0.x, dy=p.y-dpDrag.p0.y;
+  if(dpDrag.kind==="new"){ if(Math.hypot(dx,dy)<1.5) return;
+    const sp=makeWindow(Math.round(dpDrag.p0.x),Math.round(dpDrag.p0.y),0); S.spots.push(sp); S.sel=S.spots.length-1; dpDrag={kind:"draw", i:S.sel, p0:dpDrag.p0}; }
+  if(dpDrag.kind==="draw"){ const sp=S.spots[dpDrag.i], a=Math.round(dpDrag.p0.x), b=Math.round(dpDrag.p0.y), c=Math.max(0,Math.min(S.kx-1,xi)), d=Math.max(0,Math.min(S.ky-1,yi));
+    sp.x0=Math.min(a,c); sp.x1=Math.max(a,c); sp.y0=Math.min(b,d); sp.y1=Math.max(b,d); spotsChanged(); return; }
+  if(dpDrag.kind==="spot"){ const sp=S.spots[dpDrag.i], s0=dpDrag.s0, h=dpDrag.h;
+    if(h==="move"){ const ix=Math.max(-s0.x0,Math.min(S.kx-1-s0.x1,Math.round(dx))), iy=Math.max(-s0.y0,Math.min(S.ky-1-s0.y1,Math.round(dy))); sp.x0=s0.x0+ix; sp.x1=s0.x1+ix; sp.y0=s0.y0+iy; sp.y1=s0.y1+iy; }
+    else { const c=v=>Math.max(0,Math.min(S.kx-1,v)), r=v=>Math.max(0,Math.min(S.ky-1,v));
+      if(h.includes("l")) sp.x0=Math.min(c(xi),s0.x1); if(h.includes("r")) sp.x1=Math.max(c(xi),s0.x0);
+      if(h.includes("t")) sp.y0=Math.min(r(yi),s0.y1); if(h.includes("b")) sp.y1=Math.max(r(yi),s0.y0); }
+    spotsChanged(); return; }
+  const d=S.det, d0=dpDrag.d0, R=v=>+v.toFixed(1), h=dpDrag.h;
+  if(h==="move"){ if(d.shape==="rect"){ const ix=Math.round(dx), iy=Math.round(dy); d.x0=d0.x0+ix; d.x1=d0.x1+ix; d.y0=d0.y0+iy; d.y1=d0.y1+iy; } else { d.cx=R(d0.cx+dx); d.cy=R(d0.cy+dy); } }
+  else if(h==="r") d.r=R(Math.max(0.5,Math.hypot(p.x-d.cx,p.y-d.cy)));
+  else if(h==="ro") d.ro=R(Math.max(d.ri+0.5,Math.hypot(p.x-d.cx,p.y-d.cy)));
+  else if(h==="ri") d.ri=R(Math.max(0,Math.min(d.ro-0.5,Math.hypot(p.x-d.cx,p.y-d.cy))));
+  else if(h==="draw"){ d.x1=xi; d.y1=yi; }
+  else if(h[0]==="e"){ const L=Math.min(d0.x0,d0.x1), Rr=Math.max(d0.x0,d0.x1), T=Math.min(d0.y0,d0.y1), B=Math.max(d0.y0,d0.y1);
+    let nl=L,nr=Rr,nt=T,nb=B; if(h.includes("l")) nl=xi; if(h.includes("r")) nr=xi; if(h.includes("t")) nt=yi; if(h.includes("b")) nb=yi; d.x0=nl; d.x1=nr; d.y0=nt; d.y1=nb; }
+  update(true,false);
+});
+const endDp=()=>{ if(!dpDrag) return;
+  if(dpDrag.kind==="new"){ const hw=Math.max(1,+$("spHw").value||4), [bx,by]=snapPeak(dpDrag.p0.x,dpDrag.p0.y,Math.max(2,hw)); S.spots.push(makeWindow(bx,by,hw)); spotsChanged(S.spots.length-1); }
+  if(dpDrag.kind==="det" && S.det.shape==="rect"){ const d=S.det; [d.x0,d.x1]=[Math.min(d.x0,d.x1),Math.max(d.x0,d.x1)]; [d.y0,d.y1]=[Math.min(d.y0,d.y1),Math.max(d.y0,d.y1)]; }
+  dpDrag=null; };
+$("dpView").addEventListener("pointerup",endDp); $("dpView").addEventListener("pointercancel",endDp);
+$("dpView").addEventListener("pointerleave",()=>{ if(!dpDrag) $("dpRead").textContent=""; });
+
+// ---------------------------------------------------------------- pointer: real-space view
+let imDrag=null;
+$("imView").addEventListener("pointerdown",e=>{
+  if(!S.data) return; const p=toData(e,"imView",S.nx), x=Math.round(p.x), y=Math.round(p.y);
+  imDrag=true; $("imView").setPointerCapture(e.pointerId); e.preventDefault();
+  if(S.rsMode==="rect"){ S.rsRect={x0:x,y0:y,x1:x,y1:y}; S.probe={x:Math.max(0,Math.min(S.nx-1,x)),y:Math.max(0,Math.min(S.ny-1,y))}; if($("dpShow").value!=="probe") $("dpShow").value="probe"; update(false,true); }
+  else setProbe(x,y);
+});
+$("imView").addEventListener("pointermove",e=>{
+  if(!S.data) return; const p=toData(e,"imView",S.nx), x=Math.round(p.x), y=Math.round(p.y);
+  if(x>=0&&y>=0&&x<S.nx&&y<S.ny) $("imRead").textContent=`(x ${x}, y ${y}) = ${fmt(S.img[y*S.nx+x])}${S.mask&&!S.mask[y*S.nx+x]?" · masked":""}`;
+  if(!imDrag) return;
+  if(S.rsMode==="rect"){ S.rsRect.x1=x; S.rsRect.y1=y; update(false,true); } else setProbe(x,y);
+});
+const endIm=()=>{ imDrag=null; }; $("imView").addEventListener("pointerup",endIm); $("imView").addEventListener("pointercancel",endIm);
+$("imView").addEventListener("pointerleave",()=>{ if(!imDrag) $("imRead").textContent=""; });
+
+// ---------------------------------------------------------------- keyboard
+window.addEventListener("keydown",e=>{
+  if(!S.data || e.ctrlKey || e.metaKey || e.altKey || $("modal").style.display==="flex") return;
+  const ae=document.activeElement, tag=ae?.tagName||"", type=(ae?.type||"").toLowerCase();
+  if(tag==="TEXTAREA" || (tag==="INPUT" && !["checkbox","radio","range","button"].includes(type)) || ae?.isContentEditable) return;
+  const st=e.shiftKey?5:1, k=e.key.length===1? e.key.toLowerCase() : e.key, arrow=k.startsWith("Arrow");
+  if(arrow && tag==="INPUT" && type==="range") return;
+  if((k==="Delete"||k==="Backspace") && spotMode() && S.sel>=0){ e.preventDefault(); S.spots.splice(S.sel,1); S.sel=-1; spotsChanged(); return; }
+  const dpM={w:[0,-1],a:[-1,0],s:[0,1],d:[1,0]}[k], imM={i:[0,-1],j:[-1,0],k:[0,1],l:[1,0],ArrowUp:[0,-1],ArrowLeft:[-1,0],ArrowDown:[0,1],ArrowRight:[1,0]}[k];
+  if(!dpM && !imM) return;
+  e.preventDefault(); e.stopPropagation();
+  if(dpM){ const dx=dpM[0]*st, dy=dpM[1]*st;
+    if(spotMode() && S.sel>=0){ const sp=S.spots[S.sel], ix=Math.max(-sp.x0,Math.min(S.kx-1-sp.x1,dx)), iy=Math.max(-sp.y0,Math.min(S.ky-1-sp.y1,dy)); sp.x0+=ix; sp.x1+=ix; sp.y0+=iy; sp.y1+=iy; spotsChanged(); }
+    else { const d=S.det, cl=(v,n)=>Math.max(0,Math.min(n-1,v)); if(d.shape==="rect"){ const w=d.x1-d.x0, h=d.y1-d.y0; d.x0=cl(d.x0+dx,S.kx-w); d.x1=d.x0+w; d.y0=cl(d.y0+dy,S.ky-h); d.y1=d.y0+h; } else { d.cx=+cl(d.cx+dx,S.kx).toFixed(1); d.cy=+cl(d.cy+dy,S.ky).toFixed(1); } useDetImage(); update(true,false); } }
+  else { const [dx,dy]=[imM[0]*st, imM[1]*st];
+    if(S.rsMode==="rect" && S.rsRect){ const r=S.rsRect, xa=Math.min(r.x0,r.x1), xb=Math.max(r.x0,r.x1), ya=Math.min(r.y0,r.y1), yb=Math.max(r.y0,r.y1), sx=Math.max(-xa,Math.min(S.nx-1-xb,dx)), sy=Math.max(-ya,Math.min(S.ny-1-yb,dy));
+      r.x0+=sx; r.x1+=sx; r.y0+=sy; r.y1+=sy; update(false,true); }
+    else setProbe(S.probe.x+dx, S.probe.y+dy); }
+}, true);
+document.addEventListener("change",e=>{ const t=e.target; if(t && (t.tagName==="SELECT" || t.type==="checkbox")) setTimeout(()=>t.blur(),0); }, true);
+
+// ---------------------------------------------------------------- threshold mask (frozen from the image shown when the controls change)
+function updateMask(){
+  if(!S.data || !$("mkOn").checked){ S.mask=null; $("mkInfo").textContent=""; }
+  else { const [thr]=percentiles(S.img, +$("mkT").value, 100), inv=$("mkInv").checked, m=new Uint8Array(S.N); let c=0;
+    for(let p=0;p<S.N;p++){ const v=S.img[p]; m[p]= Number.isFinite(v) && (inv? v<=thr : v>=thr) ? 1:0; c+=m[p]; }
+    S.mask=m; S.maskKey=(S.maskKey||0)+1; S.maskFrom=S.imgLabel; $("mkInfo").textContent=`keeps ${(100*c/S.N).toFixed(0)}% of positions`; }
+  if(S.res && $("useMask").checked){ computeStrain(); renderResults(); }
+  drawImOverlay();
+}
+for(const id of ["mkOn","mkT","mkInv"]) $(id).addEventListener("input",updateMask);
+
+// ---------------------------------------------------------------- peak mapping
+async function runMapping(){
+  if(!S.data || !S.spots.length) return;
+  const {N,K,ky,kx}=S, spots=S.spots.map(s=>({...s})), reg=$("mapRegion").value, region=new Uint8Array(N);
+  if(reg==="mask"){ if(!S.mask) return showError("Turn on the threshold mask in the Real-space panel first (or choose another region).","No mask"); region.set(S.mask); }
+  else if(reg==="box"){ if(!S.rsRect) return showError("Switch Real-space to Rectangle and draw an averaging box first.","No box"); const r=S.rsRect;
+    for(let y=Math.max(0,Math.min(r.y0,r.y1));y<=Math.min(S.ny-1,Math.max(r.y0,r.y1));y++) for(let x=Math.max(0,Math.min(r.x0,r.x1));x<=Math.min(S.nx-1,Math.max(r.x0,r.x1));x++) region[y*S.nx+x]=1; }
+  else region.fill(1);
+  const pos=[]; for(let p=0;p<N;p++) if(region[p]) pos.push(p);
+  if(!pos.length) return showError("The chosen region is empty.","Nothing to map");
+  const method=$("mapMethod").value, ns=spots.length, wins=spots.map(s=>({x0:s.x0,x1:s.x1,y0:s.y0,y1:s.y1}));
+  const out=spots.map(s=>({win:{x0:s.x0,x1:s.x1,y0:s.y0,y1:s.y1}, x:new Float32Array(N).fill(NaN), y:new Float32Array(N).fill(NaN), val:new Float32Array(N).fill(NaN), bg:new Float32Array(N).fill(NaN), edge:new Uint8Array(N)}));
+  const pool=await getPool(), cs=chunkSize(pos.length,pool.length), jobs=[]; for(let b=0;b<pos.length;b+=cs) jobs.push({b, e:Math.min(pos.length,b+cs)});
+  $("mapBtn").disabled=true;
+  try{
+    const ms=await runJobs(jobs, j=>{ const n=j.e-j.b, data=new Float32Array(n*K); for(let i=0;i<n;i++){ const p=pos[j.b+i]; data.set(S.data.subarray(p*K,(p+1)*K), i*K); }
+        return {msg:{type:"peaks", ky, kx, n, data, logOff:S.ewpcLogOff, spots:wins, method}, transfer:[data.buffer]}; },
+      (j,r)=>{ const res=r.res; for(let i=0;i<j.e-j.b;i++){ const p=pos[j.b+i]; for(let s=0;s<ns;s++){ const o=(i*ns+s)*5, M=out[s]; M.x[p]=res[o]; M.y[p]=res[o+1]; M.val[p]=res[o+2]; M.bg[p]=res[o+3]; M.edge[p]=res[o+4]; } } },
+      `Fitting ${ns} EWPC peak${ns>1?"s":""} at ${pos.length} positions`);
+    const sp=new Map(); spots.forEach((s,i)=>sp.set(s.id,out[i]));
+    S.map={sp, region, method, ms, n:pos.length, dataId:S.dataId};
+    let edges=0; for(const M of out) for(let p=0;p<N;p++) edges+=M.edge[p];
+    $("mapInfo").textContent=`${pos.length} positions × ${ns} spots in ${(ms/1000).toFixed(1)} s${pool.length?` on ${pool.length} threads`:""}${edges?` · ${edges} peak${edges>1?"s":""} on a window edge`:""}`;
+    if(S.ref){ /* keep the reference box */ }
+    document.querySelectorAll(".resrow").forEach(e=>e.hidden=false); $("saveResBtn").disabled=false;
+    autoSnr(); computeStrain(); if(S.res && !S.res.note) autoRange(); renderSpotList(); renderResults(); refreshSteps(); update(false,true);
+  } catch(e){ showError(e,"Peak mapping failed"); }
+  finally{ $("mapBtn").disabled=!S.spots.length; }
+}
+$("mapBtn").addEventListener("click",runMapping);
+
+// ---------------------------------------------------------------- strain from the mapped peaks
+// EWPC peaks sit at real-space lattice vectors. With reference vectors r_i and local vectors d_i, the deformation A is the
+// least-squares solution of d_i = A r_i (exact for 2 spots), A = (Σ d rᵀ)(Σ r rᵀ)⁻¹, expressed in the chosen x′y′ frame and
+// split by polar decomposition into a rotation and a symmetric stretch: strain = U − I (F = RU) or V − I (F = VR).
+function usedMapped(){ return S.map? S.spots.map((s,i)=>({s,i,m:S.map.sp.get(s.id)})).filter(o=>o.m) : []; }
+function computeStrain(){
+  const M=S.map; if(!M){ S.res=null; return; }
+  const {N,kx,ky,nx}=S, hx=kx>>1, hy=ky>>1, sc=Math.sqrt(kx*ky), fx=sc/kx, fy=sc/ky;
+  const all=usedMapped(), U=all.filter(o=>o.s.use), minSnr=+$("minSnr").value||0, exE=$("exEdge").checked, useM=$("useMask").checked && S.mask;
+  const valid=new Uint8Array(N), A=ewpcAperPx();
+  for(let p=0;p<N;p++){ if(!M.region[p]) continue; let ok=true;
+    for(const {m} of U){ const x=m.x[p]; if(!Number.isFinite(x) || !(m.val[p]>=minSnr*m.bg[p]) || (exE && m.edge[p])){ ok=false; break; } }
+    if(ok && useM && !S.mask[p]) ok=false; valid[p]=ok?1:0; }
+  const vec=all.map(({s,i,m})=>{ const len=new Float32Array(N).fill(NaN), ang=new Float32Array(N).fill(NaN), snr=new Float32Array(N).fill(NaN);
+    for(let p=0;p<N;p++){ if(!Number.isFinite(m.x[p])) continue; const dx=(m.x[p]-hx)*fx, dy=(m.y[p]-hy)*fy; snr[p]=m.val[p]/m.bg[p]; if(!valid[p] && U.length) continue; len[p]=Math.hypot(dx,dy)*(A||1); ang[p]=Math.atan2(-dy,dx)*180/Math.PI; }
+    return {i, id:s.id, len, ang, snr}; });
+  const res={valid, vec, U:U.map(o=>o.i), nValid:valid.reduce((a,b)=>a+b,0)}; S.res=res;
+  if(U.length<2){ res.note=U.length? "Strain needs at least two spots ticked “use”. Showing spot vectors only." : "No mapped spot is ticked “use”."; return; }
+  // reference vectors
+  const r=S.ref, inRef=p=>{ if(!r) return true; const x=p%nx, y=(p/nx)|0; return x>=Math.min(r.x0,r.x1)&&x<=Math.max(r.x0,r.x1)&&y>=Math.min(r.y0,r.y1)&&y<=Math.max(r.y0,r.y1); };
+  const stat=$("refStat").value==="mean"? meanOf : median, refV=[]; let nRef=0;
+  for(const {m} of U){ const ax=[], ay=[]; for(let p=0;p<N;p++) if(valid[p] && inRef(p)){ ax.push((m.x[p]-hx)*fx); ay.push((m.y[p]-hy)*fy); } nRef=ax.length; refV.push([stat(ax),stat(ay)]); }
+  res.refV=refV; res.nRef=nRef;
+  if(!nRef){ res.note= r? "No valid positions inside the reference box: move it, or lower “min peak/bg”." : "No valid positions: lower “min peak/bg” or untick “hide edge hits”."; return; }
+  let s11=0,s12=0,s22=0; for(const [x,y] of refV){ s11+=x*x; s12+=x*y; s22+=y*y; }
+  const det=s11*s22-s12*s12, tr=s11+s22, disc=Math.sqrt(Math.max(0,tr*tr/4-det)), l1=tr/2+disc, l2=tr/2-disc; res.cond=l2>0? Math.sqrt(l1/l2) : Infinity;
+  if(!(det>1e-12*tr*tr)){ res.note="The reference vectors of the used spots are collinear (parallel or antiparallel), so they cannot define a 2D strain. Use two spots that are not along the same line."; return; }
+  const i11=s22/det, i12=-s12/det, i22=s11/det, phi=(+$("basisPhi").value||0)*Math.PI/180, c=Math.cos(phi), s=Math.sin(phi), right=$("decomp").value==="right";
+  const mk=()=>new Float32Array(N).fill(NaN), exx=mk(), eyy=mk(), exy=mk(), th=mk(), e1=mk(), e2=mk(), pang=mk(), dil=mk();
+  for(let p=0;p<N;p++){ if(!valid[p]) continue; let b11=0,b12=0,b21=0,b22=0;
+    U.forEach(({m},k)=>{ const dx=(m.x[p]-hx)*fx, dy=(m.y[p]-hy)*fy, [rx,ry]=refV[k]; b11+=dx*rx; b12+=dx*ry; b21+=dy*rx; b22+=dy*ry; });
+    const a11=b11*i11+b12*i12, a12=b11*i12+b12*i22, a21=b21*i11+b22*i12, a22=b21*i12+b22*i22;
+    // A′ = Bᵀ A B with B = [[c, s], [−s, c]] (columns: x′ and y′ in detector pixels, y down; x′ at φ counter-clockwise on screen)
+    const t11=a11*c-a12*s, t12=a11*s+a12*c, t21=a21*c-a22*s, t22=a21*s+a22*c;
+    const q11=c*t11-s*t21, q12=c*t12-s*t22, q21=s*t11+c*t21, q22=s*t12+c*t22;
+    const t=Math.atan2(q21-q12, q11+q22), ct=Math.cos(t), st=Math.sin(t);
+    let E11,E12,E21,E22;
+    if(right){ E11=ct*q11+st*q21; E12=ct*q12+st*q22; E21=-st*q11+ct*q21; E22=-st*q12+ct*q22; }
+    else { E11=q11*ct-q12*st; E12=q11*st+q12*ct; E21=q21*ct-q22*st; E22=q21*st+q22*ct; }
+    const xx=E11-1, yy=E22-1, xy=0.5*(E12+E21), mm=0.5*(xx+yy), rr=Math.hypot(0.5*(xx-yy),xy);
+    exx[p]=xx; eyy[p]=yy; exy[p]=xy; th[p]=-t*180/Math.PI; e1[p]=mm+rr; e2[p]=mm-rr; pang[p]=-0.5*Math.atan2(2*xy,xx-yy)*180/Math.PI; dil[p]=xx+yy; }
+  Object.assign(res,{exx,eyy,exy,th,e1,e2,pang,dil,phi:+$("basisPhi").value||0, right});
+}
+
+// min peak/bg from the data: Otsu threshold on log(peak/bg) (weakest used spot at each position); only applied when there are two clear groups
+function autoSnr(){
+  const U=usedMapped().filter(o=>o.s.use); if(!U.length||!S.map) return; const v=[];
+  for(let p=0;p<S.N;p++){ if(!S.map.region[p]) continue; let q=Infinity; for(const {m} of U){ const r=m.val[p]/m.bg[p]; if(r<q) q=r; } if(Number.isFinite(q)&&q>0) v.push(Math.log(q)); }
+  if(v.length<10) return; let lo=Infinity, hi=-Infinity; for(const x of v){ if(x<lo) lo=x; if(x>hi) hi=x; } if(!(hi>lo)) return;
+  const nb=128, h=new Float64Array(nb); for(const x of v) h[Math.min(nb-1,Math.floor((x-lo)/(hi-lo)*nb))]++;
+  let tot=0, sumAll=0; for(let i=0;i<nb;i++){ tot+=h[i]; sumAll+=i*h[i]; }
+  let w0=0, s0=0, best=-1, bi=0; for(let i=0;i<nb-1;i++){ w0+=h[i]; s0+=i*h[i]; const w1=tot-w0; if(!w0||!w1) continue; const m0=s0/w0, m1=(sumAll-s0)/w1, bv=w0*w1*(m0-m1)**2; if(bv>best){ best=bv; bi=i; } }
+  let w=0,s=0; for(let i=0;i<=bi;i++){ w+=h[i]; s+=i*h[i]; } const m0=lo+(s/w+0.5)/nb*(hi-lo), m1=lo+((sumAll-s)/(tot-w)+0.5)/nb*(hi-lo), thr=Math.exp(0.5*(m0+m1));
+  const frac=w/tot;
+  $("minSnr").value = (m1-m0>Math.log(3) && frac>0.005 && frac<0.9) ? Math.max(1.5,+thr.toPrecision(2)) : 1.5;
+}
+$("snrAuto").addEventListener("click",()=>{ autoSnr(); computeStrain(); renderResults(); });
+
+// EWPC averaged over the real-space averaging box (Rectangle mode), or null
+function boxMeanEWPC(){
+  if(!(S.rsMode==="rect" && S.rsRect && S.ewpc)) return null; const r=S.rsRect, {K,nx,ny}=S, out=new Float32Array(K); let c=0;
+  for(let y=Math.max(0,Math.min(r.y0,r.y1));y<=Math.min(ny-1,Math.max(r.y0,r.y1));y++) for(let x=Math.max(0,Math.min(r.x0,r.x1));x<=Math.min(nx-1,Math.max(r.x0,r.x1));x++){ const b=(y*nx+x)*K; for(let k=0;k<K;k++) out[k]+=S.ewpc[b+k]; c++; }
+  if(!c) return null; for(let k=0;k<K;k++) out[k]/=c; return out;
+}
+
+// ---------------------------------------------------------------- results: maps
+let MAPS=[], MAPKEY="";
+const P100=a=>{ const o=new Float32Array(a.length); for(let i=0;i<a.length;i++) o[i]=a[i]*100; return o; };
+function mapList(){
+  const R=S.res; if(!R) return [];
+  const v=$("resView").value, pr=R.phi? "′" : "", rE=+$("rngE").value||5, rT=+$("rngT").value||3, A=ewpcAperPx(), lu=A?"Å":"px";
+  if(v==="strain" && R.exx) return [
+    {t:`ε<sub>x${pr}x${pr}</sub>`, tt:`eps_x${pr?"'":""}x${pr?"'":""}`, a:P100(R.exx), u:"%", div:rE, key:"eps_xx"},
+    {t:`ε<sub>y${pr}y${pr}</sub>`, tt:`eps_y${pr?"'":""}y${pr?"'":""}`, a:P100(R.eyy), u:"%", div:rE, key:"eps_yy"},
+    {t:`ε<sub>x${pr}y${pr}</sub> (tensor shear)`, tt:"eps_xy", a:P100(R.exy), u:"%", div:rE, key:"eps_xy"},
+    {t:"rotation θ (counter-clockwise)", tt:"rotation", a:R.th, u:"°", div:rT, key:"rotation_deg"}];
+  if(v==="princ" && R.exx) return [
+    {t:"ε<sub>1</sub> (major principal)", tt:"eps_1", a:P100(R.e1), u:"%", div:rE, key:"eps_1"},
+    {t:"ε<sub>2</sub> (minor principal)", tt:"eps_2", a:P100(R.e2), u:"%", div:rE, key:"eps_2"},
+    {t:`ε<sub>1</sub> axis angle from x${pr}`, tt:"principal_angle", a:R.pang, u:"°", div:90, cmap:"PuOr (diverging)", key:"principal_angle_deg"},
+    {t:"dilatation ε<sub>xx</sub>+ε<sub>yy</sub>", tt:"dilatation", a:P100(R.dil), u:"%", div:rE, key:"dilatation"}];
+  if(v==="qual") return R.vec.map(o=>({t:`spot ${o.i+1}: peak / background`, tt:`spot${o.i+1}_snr`, a:o.snr, u:"×", seq:"inferno", spot:o.i}));
+  if(v==="spots"||!R.exx){ const L=[]; for(const o of R.vec){ L.push({t:`spot ${o.i+1}: |q|`, tt:`spot${o.i+1}_length`, a:o.len, u:lu, seq:"viridis", spot:o.i}); L.push({t:`spot ${o.i+1}: angle (ccw from x)`, tt:`spot${o.i+1}_angle`, a:o.ang, u:"°", seq:"viridis", spot:o.i}); } return L; }
+  return [];
+}
+function rangeOf(m){ if(m.div) return [-m.div, m.div]; const [lo,hi]=percentiles(m.a,1,99); return lo<hi? [lo,hi] : [lo-1e-6,hi+1e-6]; }
+function renderResults(){
+  const box=$("maps");
+  if(!S.res){ box.innerHTML = S.map? "" : ""; MAPS=[]; MAPKEY=""; $("stInfo").textContent= S.data? (S.spots.length>=2? "Ready: press “Map peak positions”." : "Pick at least two EWPC spots, then map their positions.") : "Load data to begin."; return; }
+  const R=S.res, list=mapList(), key=$("resView").value+"|"+list.map(m=>m.tt).join(",")+"|"+S.nx+"x"+S.ny;
+  const stale=S.spots.filter(s=>s.use && isStale(s)).length;
+  let info = R.note || `${R.nValid} valid positions · reference: ${R.nRef} positions (${$("refStat").value})${R.cond>8?` · ⚠ reference vectors nearly collinear (condition ${R.cond.toFixed(1)}): strain is noisy along one direction`:""}`;
+  if(stale) info += ` · ⚠ ${stale} spot window${stale>1?"s":""} changed since mapping, re-run to update`;
+  $("stInfo").textContent=info;
+  $("refInfo").textContent = S.ref? `box x ${Math.min(S.ref.x0,S.ref.x1)}–${Math.max(S.ref.x0,S.ref.x1)}, y ${Math.min(S.ref.y0,S.ref.y1)}–${Math.max(S.ref.y0,S.ref.y1)}` : "all valid positions";
+  if(key!==MAPKEY){ MAPKEY=key; box.innerHTML=""; box.style.setProperty("--mc", Math.min(4, list.length===6?3:list.length)||1);
+    if(!list.length){ box.innerHTML=`<div class="none">${R.note||"Nothing to show."}</div>`; MAPS=[]; return; }
+    MAPS=list.map((m,i)=>{ const f=document.createElement("figure");
+      f.innerHTML=`<figcaption><span>${m.t}</span><span class="readout"></span></figcaption><div class="mwrap" style="--ar:${S.nx/S.ny}"><canvas class="mb"></canvas><canvas class="mo"></canvas></div><canvas class="cbar" width="256" height="1"></canvas><div class="cbl"><span></span><span></span><span></span></div>`;
+      box.appendChild(f); const el={f, base:f.querySelector(".mb"), ov:f.querySelector(".mo"), wrap:f.querySelector(".mwrap"), rd:f.querySelector(".readout"), cb:f.querySelector(".cbar"), lab:f.querySelectorAll(".cbl span")};
+      mapPointer(el, i); new ResizeObserver(()=>drawMapOverlays()).observe(el.wrap); return el; }); }
+  list.forEach((m,i)=>{ const el=MAPS[i]; el.m=m; const [lo,hi]=rangeOf(m), lut=LUT[m.cmap || (m.seq? m.seq : $("resCmap").value)]; el.lo=lo; el.hi=hi; el.lut=lut;
+    render(el.base, m.a, S.nx, S.ny, lo, hi, lut);
+    const g=el.cb.getContext("2d"), id=g.createImageData(256,1); for(let k=0;k<256;k++){ id.data[k*4]=lut[k*3]; id.data[k*4+1]=lut[k*3+1]; id.data[k*4+2]=lut[k*3+2]; id.data[k*4+3]=255; } g.putImageData(id,0,0);
+    el.lab[0].textContent=`${fmt(lo)} ${m.u}`; el.lab[1].textContent= m.div? `0` : fmt((lo+hi)/2); el.lab[2].textContent=`${fmt(hi)} ${m.u}`; });
+  drawMapOverlays();
+}
+function drawMapOverlays(){ if(!S.data) return; const dpr=window.devicePixelRatio||1;
+  for(const el of MAPS){ const c=el.ov, r=c.getBoundingClientRect(), w=Math.max(1,Math.round(r.width*dpr)), h=Math.max(1,Math.round(r.height*dpr)); if(c.width!==w||c.height!==h){ c.width=w; c.height=h; }
+    const ctx=c.getContext("2d"); ctx.clearRect(0,0,w,h); const s=w/S.nx;
+    if(S.ref) refOverlay(ctx,s,dpr);
+    ctx.save(); ctx.strokeStyle="#ffb347"; ctx.lineWidth=1.5*dpr; crosshair(ctx,(S.probe.x+0.5)*s,(S.probe.y+0.5)*s,Math.max(4*dpr,s*0.6)); ctx.restore(); } }
+let refRAF=0;
+function refChanged(){ if(refRAF) return; refRAF=requestAnimationFrame(()=>{ refRAF=0; computeStrain(); renderResults(); drawImOverlay(); refreshSteps(); }); }
+function mapPointer(el, i){
+  let drag=null; const at=e=>{ const r=el.wrap.getBoundingClientRect(), s=r.width/S.nx; return {x:Math.max(0,Math.min(S.nx-1,Math.round((e.clientX-r.left)/s-0.5))), y:Math.max(0,Math.min(S.ny-1,Math.round((e.clientY-r.top)/s-0.5)))}; };
+  el.wrap.addEventListener("pointerdown",e=>{ if(!S.res) return; drag={p0:at(e), moved:false}; el.wrap.setPointerCapture(e.pointerId); e.preventDefault(); });
+  el.wrap.addEventListener("pointermove",e=>{ const p=at(e), m=el.m; if(m){ const v=m.a[p.y*S.nx+p.x]; el.rd.textContent=`(${p.x}, ${p.y}) ${Number.isFinite(v)? fmt(v)+" "+m.u : "masked"}`; }
+    if(!drag) return; if(!drag.moved && Math.abs(p.x-drag.p0.x)+Math.abs(p.y-drag.p0.y)<1) return; drag.moved=true;
+    S.ref={x0:drag.p0.x, y0:drag.p0.y, x1:p.x, y1:p.y}; refChanged(); });
+  const end=e=>{ if(!drag) return; if(!drag.moved){ const p=drag.p0; if(S.rsMode!=="point"){ S.rsMode="point"; segSet("rsSeg","point"); } setProbe(p.x,p.y); setSpace("ewpc"); setTool("spots",true); update(false,true); } drag=null; };
+  el.wrap.addEventListener("pointerup",end); el.wrap.addEventListener("pointercancel",()=>{ drag=null; });
+  el.wrap.addEventListener("pointerleave",()=>{ el.rd.textContent=""; });
+}
+const nice=v=>{ if(!(v>0)) return 1; const e=Math.pow(10,Math.floor(Math.log10(v))), f=v/e; return +((f<=1?1:f<=1.5?1.5:f<=2?2:f<=2.5?2.5:f<=3?3:f<=4?4:f<=5?5:f<=7.5?7.5:10)*e).toPrecision(3); };
+function autoRange(){ const R=S.res; if(!R||!R.exx) return; const ab=[], at=[];
+  for(let p=0;p<S.N;p++){ if(!R.valid[p]) continue; ab.push(Math.abs(R.exx[p]),Math.abs(R.eyy[p]),Math.abs(R.exy[p])); at.push(Math.abs(R.th[p])); }
+  const q=(a,f)=>{ if(!a.length) return NaN; const s=Float64Array.from(a).sort(); return s[Math.floor(f*(s.length-1))]; };
+  $("rngE").value=nice(100*q(ab,0.98)); $("rngT").value=nice(q(at,0.98)); }
+$("rngAuto").addEventListener("click",()=>{ autoRange(); renderResults(); });
+for(const id of ["resView","rngE","rngT","resCmap"]) $(id).addEventListener("input",renderResults);
+for(const id of ["basisPhi","decomp","refStat","minSnr","exEdge","useMask"]) $(id).addEventListener("input",()=>{ computeStrain(); renderResults(); });
+$("calKV").addEventListener("input",()=>{ renderSpotList(); if(S.res){ computeStrain(); renderResults(); } }); $("calMr").addEventListener("input",()=>{ renderSpotList(); if(S.res){ computeStrain(); renderResults(); } });
+$("basisSpot").addEventListener("click",()=>{ const R=S.res; if(!R||!R.refV) return; const [x,y]=R.refV[0]; $("basisPhi").value=+(Math.atan2(-y,x)*180/Math.PI).toFixed(2); computeStrain(); renderResults(); });
+$("basisZero").addEventListener("click",()=>{ $("basisPhi").value=0; computeStrain(); renderResults(); });
+$("refAll").addEventListener("click",()=>{ S.ref=null; refChanged(); });
+$("refBox").addEventListener("click",()=>{ if(!S.rsRect){ showError("Switch Real-space to Rectangle and draw a box first.","No averaging box"); return; } S.ref={...S.rsRect}; refChanged(); });
+
+// ---------------------------------------------------------------- workflow steps
+function refreshSteps(){
+  const st=[!!S.data, S.spots.filter(s=>s.use).length>=2, !!S.map && !S.spots.some(s=>s.use&&isStale(s)), !!S.map && !!S.ref];
+  let now=st.indexOf(false); if(now<0) now=4;
+  document.querySelectorAll(".step").forEach((e,i)=>{ e.classList.toggle("done",st[i]); e.classList.toggle("now",i===now && !(i===3&&!S.map)); });
+}
+
+// ---------------------------------------------------------------- saving
+// ---------------------------------------------------------------- saving (PNG / PDF / CSV)
+let DL=null;
+(async()=>{ try{ if(window.claude && window.claude.use) DL=await window.claude.use("downloads"); }catch(e){ DL=null; } })();
+const toBlob=(c)=>new Promise(r=>c.toBlob(r,"image/png"));
+async function deflate(u8){ const out=await new Response(new Blob([u8]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer(); return new Uint8Array(out); }
+async function makePDF(canvas, captions){
+  const w=canvas.width, h=canvas.height, px=canvas.getContext("2d").getImageData(0,0,w,h).data, rgb=new Uint8Array(w*h*3);
+  for(let i=0,j=0;i<px.length;i+=4){ rgb[j++]=px[i]; rgb[j++]=px[i+1]; rgb[j++]=px[i+2]; }
+  const img=await deflate(rgb);
+  const margin=36, maxW=540, sc=Math.min(maxW/w, 600/h), iw=w*sc, ih=h*sc, lineH=12, capH=captions.length*lineH+10;
+  const PW=Math.max(iw+2*margin, 612), PH=ih+2*margin+capH;
+  const esc=t=>t.replace(/[^\x20-\x7e]/g,"").replace(/([\\()])/g,"\\$1");
+  let content=`q ${iw.toFixed(2)} 0 0 ${ih.toFixed(2)} ${((PW-iw)/2).toFixed(2)} ${(PH-margin-ih).toFixed(2)} cm /Im0 Do Q\nBT /F1 9 Tf 0.15 0.15 0.15 rg\n`;
+  captions.forEach((t,i)=>{ content+=`1 0 0 1 ${((PW-iw)/2).toFixed(2)} ${(PH-margin-ih-14-i*lineH).toFixed(2)} Tm (${esc(t)}) Tj\n`; });
+  content+="ET\n";
+  const enc=new TextEncoder(), chunks=[], offs=[]; let len=0;
+  const push=x=>{ const b=typeof x==="string"?enc.encode(x):x; chunks.push(b); len+=b.length; };
+  push("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n");
+  const obj=(n,body,stream)=>{ offs[n]=len; push(`${n} 0 obj\n${body}\n`); if(stream){ push("stream\n"); push(stream); push("\nendstream\n"); } push("endobj\n"); };
+  obj(1,"<< /Type /Catalog /Pages 2 0 R >>");
+  obj(2,"<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+  obj(3,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW.toFixed(2)} ${PH.toFixed(2)}] /Resources << /XObject << /Im0 4 0 R >> /Font << /F1 6 0 R >> >> /Contents 5 0 R >>`);
+  obj(4,`<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Interpolate false /Filter /FlateDecode /Length ${img.length} >>`, img);
+  const cb=enc.encode(content); obj(5,`<< /Length ${cb.length} >>`, cb);
+  obj(6,"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+  const xref=len; let x=`xref\n0 7\n0000000000 65535 f \n`; for(let i=1;i<=6;i++) x+=String(offs[i]).padStart(10,"0")+" 00000 n \n";
+  push(x+`trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(chunks,{type:"application/pdf"});
+}
+function csvOf(arr,w,h){ const lines=[]; for(let y=0;y<h;y++){ const r=new Array(w); for(let x=0;x<w;x++) r[x]=+arr[y*w+x].toPrecision(7); lines.push(r.join(",")); } return lines.join("\n")+"\n"; }
+async function deliver(blob, filename, previewCanvas){
+  if(DL){
+    try{ await DL.save({filename, data:blob}); $("status").textContent=`Saved ${filename}`; return; }
+    catch(e){ if(e && e.code==="declined") return; if(e && e.code==="rate_limited"){ $("status").textContent="A save prompt is already open."; return; } }
+  }
+  // fallback (no download capability in this view): preview with a link
+  const url=URL.createObjectURL(blob);
+  modal(`<h3>${filename}</h3>${previewCanvas?`<img src="${url}" style="max-width:100%;image-rendering:pixelated;background:#fff">`:""}
+    <div class="hint">Saving directly isn't available in this view. Use the link below${previewCanvas?", or right-click / long-press the image":""}.</div>
+    <div class="actions"><a class="btn" href="${url}" download="${filename}">Download ${filename}</a><button onclick="closeModal()">Close</button></div>`);
+}
+function npyBlob(data, shape, descr){   // NumPy .npy v1.0, little-endian
+  let hdr=`{'descr': '${descr}', 'fortran_order': False, 'shape': (${shape.join(", ")}${shape.length===1?",":""}), }`;
+  const tot=10+hdr.length+1, pad=(64-tot%64)%64; hdr+=" ".repeat(pad)+"\n";
+  const h=new Uint8Array(10); h.set([0x93,78,85,77,80,89,1,0]); h[8]=hdr.length&255; h[9]=hdr.length>>8;
+  return new Blob([h, new TextEncoder().encode(hdr), data.buffer],{type:"application/octet-stream"});
+}
+async function deliverMany(files){
+  if(files.length===1 || DL){ for(const [bl,fn] of files) await deliver(bl,fn); return; }
+  modal(`<h3>${files.length} files</h3><div class="hint">Saving directly isn't available in this view. Use the links below.</div>
+    <div class="actions" style="flex-wrap:wrap">${files.map(([bl,fn])=>`<a class="btn" href="${URL.createObjectURL(bl)}" download="${fn}">${fn}</a>`).join("")}<button onclick="closeModal()">Close</button></div>`);
+}
+
+const stemName=()=>(S.name||"data").split(":")[0].split(" (")[0].replace(/\.[^.]+$/,"").replace(/[^\w.-]+/g,"_").slice(0,60);
+function composite(which, overlay){
+  const parts=[];
+  if(which!=="im") parts.push({c:$("dpCan"), w:$("dpCan").width, h:$("dpCan").height, n:S.kx, ov:dpOverlayOn});
+  if(which!=="dp") parts.push({c:$("imCan"), w:$("imCan").width, h:$("imCan").height, n:S.nx, ov:imOverlayOn});
+  const target=1000, gap=parts.length>1?24:0;
+  for(const p of parts){ p.s=Math.max(1,Math.round(target/Math.max(p.w,p.h))); p.W=p.w*p.s; p.H=p.h*p.s; }
+  const W=parts.reduce((a,p)=>a+p.W,0)+gap*(parts.length-1), H=Math.max(...parts.map(p=>p.H));
+  const c=document.createElement("canvas"); c.width=W; c.height=H; const ctx=c.getContext("2d"); ctx.fillStyle="#fff"; ctx.fillRect(0,0,W,H);
+  let x=0; for(const p of parts){ const y=Math.round((H-p.H)/2); ctx.imageSmoothingEnabled=p.c.classList.contains("smooth"); ctx.drawImage(p.c,x,y,p.W,p.H); ctx.imageSmoothingEnabled=false;
+    if(overlay){ ctx.save(); ctx.beginPath(); ctx.rect(x,y,p.W,p.H); ctx.clip(); ctx.translate(x,y); p.ov(ctx,p.W/p.n,Math.max(1.5,target/450)); ctx.restore(); } x+=p.W+gap; }
+  return c;
+}
+function openPanelSave(){
+  if(!S.data) return;
+  modal(`<h3>Save panels</h3><div class="grid">
+      <label>Content</label><select id="sWhich"><option value="both">Both panels side by side</option><option value="dp">Pattern (${S.space==="ewpc"?"EWPC":"diffraction"})</option><option value="im">Real-space image</option></select>
+      <label>Format</label><select id="sFmt"><option value="png">PNG image</option><option value="pdf">PDF (image + caption)</option><option value="csv">CSV (raw values, one panel)</option></select>
+      <label>Overlay</label><label><input type="checkbox" id="sOv" checked> Draw spot windows, detector and probe marker</label></div>
+    <div class="actions"><button onclick="closeModal()">Cancel</button><button class="primary" id="sGo">Save</button></div>`);
+  $("sGo").onclick=async()=>{ const which=$("sWhich").value, f=$("sFmt").value, ov=$("sOv").checked, base=`${stemName()}_${which==="both"?"panels":which==="im"?"image":S.space}`; closeModal();
+    try{ if(f==="csv"){ await deliver(new Blob([which==="dp"? csvOf(S.dpBuf,S.kx,S.ky) : csvOf(S.img,S.nx,S.ny)]), base+".csv"); return; }
+      const c=composite(which, ov); if(f==="png") await deliver(await toBlob(c), base+".png", c);
+      else await deliver(await makePDF(c,[S.name, `Scan ${S.ny} x ${S.nx}, pattern ${S.ky} x ${S.kx}`, `Right: ${S.imgLabel}`, `Left: ${S.space==="ewpc"?"EWPC |FFT(hann*log(I-min+"+S.ewpcLogOff+"))|":"diffraction"} (${$("dpShow").selectedOptions[0].text})`]), base+".pdf"); }
+    catch(e){ showError(e); } };
+}
+$("saveImBtn").addEventListener("click",openPanelSave);
+function resultsFigure(){
+  const list=MAPS.filter(e=>e.m), cols=Math.min(4, list.length===6?3:list.length)||1, rows=Math.ceil(list.length/cols), sc=Math.max(1,Math.round(360/Math.max(S.nx,S.ny))), mw=S.nx*sc, mh=S.ny*sc;
+  const pad=18, titleH=26, cbH=34, cw=mw+2*pad, ch=titleH+mh+cbH+pad, c=document.createElement("canvas"); c.width=cols*cw; c.height=rows*ch; const g=c.getContext("2d");
+  g.fillStyle="#fff"; g.fillRect(0,0,c.width,c.height);
+  list.forEach((el,i)=>{ const x=(i%cols)*cw+pad, y=Math.floor(i/cols)*ch+pad*0.6; g.fillStyle="#111"; g.font="600 15px Helvetica, Arial, sans-serif"; g.textBaseline="top";
+    g.fillText(el.m.tt.replace("eps_","ε ").replace("rotation","rotation θ (°, ccw)"), x, y);
+    g.imageSmoothingEnabled=false; g.drawImage(el.base, x, y+titleH, mw, mh);
+    if(S.ref){ g.save(); g.translate(x,y+titleH); refOverlay(g, sc, 1.2); g.restore(); }
+    const cy=y+titleH+mh+6; for(let k=0;k<mw;k++){ const t=Math.round(255*k/(mw-1))*3; g.fillStyle=`rgb(${el.lut[t]},${el.lut[t+1]},${el.lut[t+2]})`; g.fillRect(x+k,cy,1,10); }
+    g.fillStyle="#333"; g.font="12px Helvetica, Arial, sans-serif"; g.textBaseline="top"; g.textAlign="left"; g.fillText(`${fmt(el.lo)} ${el.m.u}`, x, cy+13); g.textAlign="right"; g.fillText(`${fmt(el.hi)} ${el.m.u}`, x+mw, cy+13); g.textAlign="center"; g.fillText(el.m.div?"0":fmt((el.lo+el.hi)/2), x+mw/2, cy+13); g.textAlign="left"; });
+  return c;
+}
+function settingsJSON(){ const hx=S.kx>>1, hy=S.ky>>1; return JSON.stringify({file:S.name, scan_shape:[S.ny,S.nx], pattern_shape:[S.ky,S.kx], ewpc:`|fftshift(fft2(hanning*log(I-min(I)+${S.ewpcLogOff})))|`, ewpc_centre_xy:[hx,hy],
+  spots:S.spots.map((s,i)=>({n:i+1, window_x:[s.x0,s.x1], window_y:[s.y0,s.y1], used:s.use, mapped:!!(S.map&&S.map.sp.has(s.id))})), map_region:$("mapRegion").value, subpixel:S.map&&S.map.method,
+  reference:S.ref? {x:[Math.min(S.ref.x0,S.ref.x1),Math.max(S.ref.x0,S.ref.x1)], y:[Math.min(S.ref.y0,S.ref.y1),Math.max(S.ref.y0,S.ref.y1)]} : "all valid", reference_stat:$("refStat").value,
+  reference_vectors_px:S.res&&S.res.refV, basis_xprime_deg_ccw:+$("basisPhi").value||0, decomposition:$("decomp").value==="right"?"F=RU, eps=U-I":"F=VR, eps=V-I",
+  min_peak_over_bg:+$("minSnr").value, hide_edge_hits:$("exEdge").checked, threshold_mask_applied:$("useMask").checked&&!!S.mask,
+  conventions:"x = scan/pattern column, y = row (down). Angles counter-clockwise as displayed. eps_xy is the tensor shear (half the engineering shear). Strain maps are fractions in the .npz.",
+  calibration:{kV:parseFloat($("calKV").value)||null, mrad_per_px:parseFloat($("calMr").value)||null}, app:"Cepstral Strain Mapper", created:new Date().toISOString()}, null, 1); }
+// .npz = zip (stored, no compression) of .npy files
+const CRC=(()=>{ const t=new Uint32Array(256); for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c= c&1? 0xEDB88320^(c>>>1) : c>>>1; t[n]=c>>>0; } return t; })();
+function crc32(u8){ let c=0xFFFFFFFF; for(let i=0;i<u8.length;i++) c=CRC[(c^u8[i])&255]^(c>>>8); return (c^0xFFFFFFFF)>>>0; }
+function npyBytes(data, shape, descr){ let hdr=`{'descr': '${descr}', 'fortran_order': False, 'shape': (${shape.join(", ")}${shape.length===1?",":""}), }`;
+  const tot=10+hdr.length+1, pad=(64-tot%64)%64; hdr+=" ".repeat(pad)+"\n"; const h=new TextEncoder().encode(hdr), body=new Uint8Array(data.buffer, data.byteOffset, data.byteLength), out=new Uint8Array(10+h.length+body.length);
+  out.set([0x93,78,85,77,80,89,1,0]); out[8]=h.length&255; out[9]=h.length>>8; out.set(h,10); out.set(body,10+h.length); return out; }
+function zipStore(files){ const enc=new TextEncoder(), parts=[], cen=[]; let off=0;
+  for(const {name,data} of files){ const nm=enc.encode(name), crc=crc32(data), L=new DataView(new ArrayBuffer(30));
+    L.setUint32(0,0x04034b50,true); L.setUint16(4,20,true); L.setUint16(8,0,true); L.setUint16(12,33,true); L.setUint32(14,crc,true); L.setUint32(18,data.length,true); L.setUint32(22,data.length,true); L.setUint16(26,nm.length,true);
+    parts.push(new Uint8Array(L.buffer), nm, data);
+    const C=new DataView(new ArrayBuffer(46)); C.setUint32(0,0x02014b50,true); C.setUint16(4,20,true); C.setUint16(6,20,true); C.setUint16(14,33,true); C.setUint32(16,crc,true); C.setUint32(20,data.length,true); C.setUint32(24,data.length,true); C.setUint16(28,nm.length,true); C.setUint32(42,off,true);
+    cen.push(new Uint8Array(C.buffer), nm); off+=30+nm.length+data.length; }
+  const cs=cen.reduce((a,b)=>a+b.length,0), E=new DataView(new ArrayBuffer(22)); E.setUint32(0,0x06054b50,true); E.setUint16(8,files.length,true); E.setUint16(10,files.length,true); E.setUint32(12,cs,true); E.setUint32(16,off,true);
+  return new Blob([...parts, ...cen, new Uint8Array(E.buffer)],{type:"application/zip"}); }
+function buildNPZ(){ const R=S.res, sh=[S.ny,S.nx], F=[], f4=(n,a)=>F.push({name:n+".npy", data:npyBytes(a instanceof Float32Array? a : Float32Array.from(a), sh, "<f4")});
+  if(R.exx){ f4("eps_xx",R.exx); f4("eps_yy",R.eyy); f4("eps_xy",R.exy); f4("rotation_deg",R.th); f4("eps_1",R.e1); f4("eps_2",R.e2); f4("principal_angle_deg",R.pang); f4("dilatation",R.dil);
+    F.push({name:"reference_vectors_px.npy", data:npyBytes(Float64Array.from(R.refV.flat()), [R.refV.length,2], "<f8")}); }
+  F.push({name:"valid.npy", data:npyBytes(R.valid, sh, "|u1")});
+  if(S.mask) F.push({name:"threshold_mask.npy", data:npyBytes(S.mask, sh, "|u1")});
+  S.spots.forEach((s,i)=>{ const m=S.map.sp.get(s.id); if(!m) return; const k=`spot${i+1}_`; f4(k+"x",m.x); f4(k+"y",m.y); f4(k+"peak",m.val); f4(k+"background",m.bg);
+    F.push({name:k+"edge.npy", data:npyBytes(m.edge, sh, "|u1")}); F.push({name:k+"window_x0x1y0y1.npy", data:npyBytes(Int32Array.from([m.win.x0,m.win.x1,m.win.y0,m.win.y1]),[4],"<i4")}); });
+  F.push({name:"settings_json.npy", data:npyBytes(new TextEncoder().encode(settingsJSON()), [new TextEncoder().encode(settingsJSON()).length], "|u1")});
+  return zipStore(F); }
+function openResSave(){
+  if(!S.res) return;
+  modal(`<h3>Save results</h3><div class="grid">
+    <label>Content</label><select id="rWhat"><option value="png">Figure of the maps shown (PNG)</option><option value="pdf">Figure of the maps shown (PDF with settings caption)</option><option value="npz">All maps + fitted peak positions (NumPy .npz)</option><option value="csv">One map as CSV</option><option value="json">Settings and spot windows (JSON)</option></select>
+    <label class="csvonly">Map</label><select id="rMap" class="csvonly">${MAPS.filter(e=>e.m).map((e,i)=>`<option value="${i}">${e.m.tt} (${e.m.u})</option>`).join("")}</select></div>
+    <div class="hint" id="rHint"></div>
+    <div class="actions"><button onclick="closeModal()">Cancel</button><button class="primary" id="rGo">Save</button></div>`);
+  const sync=()=>{ const w=$("rWhat").value; document.querySelectorAll(".csvonly").forEach(e=>e.hidden=w!=="csv");
+    $("rHint").innerHTML= w==="npz"? `Strain maps as fractions, rotation in degrees, NaN where masked; fitted EWPC peak positions per spot (fftshifted pixel coordinates, x = column), peak height, window median, edge flags, and the settings.<br>Python: <code>d = np.load("${stemName()}_strain.npz"); d["eps_xx"]</code>; settings: <code>json.loads(bytes(d["settings_json"]))</code>` : w==="csv"? "Values as displayed (percent for strain, degrees for angles), NaN where masked." : ""; };
+  $("rWhat").addEventListener("change",sync); sync();
+  $("rGo").onclick=async()=>{ const w=$("rWhat").value, base=`${stemName()}_strain`; closeModal();
+    try{ if(w==="npz"){ busy("Packing .npz…"); await tick(); const b=buildNPZ(); busy(); await deliver(b, base+".npz"); }
+      else if(w==="json") await deliver(new Blob([settingsJSON()],{type:"application/json"}), base+"_settings.json");
+      else if(w==="csv"){ const el=MAPS.filter(e=>e.m)[+$("rMap").value]; await deliver(new Blob([csvOf(el.m.a,S.nx,S.ny)]), `${stemName()}_${el.m.tt.replace(/[^\w]+/g,"_")}.csv`); }
+      else { const c=resultsFigure(); if(w==="png") await deliver(await toBlob(c), base+".png", c);
+        else { const R=S.res; await deliver(await makePDF(c,[S.name, `EWPC strain: ${R.U.length} spots (${R.U.map(i=>i+1).join(", ")}), ${S.map.method==="cft"?"continuous-FT maximum":"parabolic"} sub-pixel fit, reference = ${$("refStat").value} over ${S.ref?`x ${Math.min(S.ref.x0,S.ref.x1)}-${Math.max(S.ref.x0,S.ref.x1)}, y ${Math.min(S.ref.y0,S.ref.y1)}-${Math.max(S.ref.y0,S.ref.y1)}`:"all valid positions"} (${R.nRef} positions)`,
+          `Basis x' at ${+$("basisPhi").value||0} deg ccw from detector x; ${$("decomp").value==="right"?"F = RU, strain U - I":"F = VR, strain V - I"}; eps_xy = tensor shear; rotation ccw as displayed`, `Masked: peak/bg < ${$("minSnr").value}${$("exEdge").checked?", window-edge hits":""}${$("useMask").checked&&S.mask?", threshold mask":""}`]), base+".pdf"); } } }
+    catch(e){ busy(); showError(e); } };
+}
+$("saveResBtn").addEventListener("click",openResSave);
+
+// ---------------------------------------------------------------- calibration read from HDF5 files saved by the 4D-STEM Browser
+function applyH5Cal(cal){ if(!cal) return; if(cal.beamenergykv) $("calKV").value=+cal.beamenergykv;
+  let mr=cal.mradperpixel; if(mr===undefined && cal.qpixelsize!==undefined && /mrad/i.test(cal.qpixelunits||"")) mr=cal.qpixelsize;
+  if(mr===undefined && cal.qpixelsize!==undefined && /^(a|å)\^?-1$|1\/a/i.test(cal.qpixelunits||"") && cal.beamenergykv) mr=cal.qpixelsize*lambdaA(+cal.beamenergykv)*1e3;
+  if(mr) $("calMr").value=+(+mr).toPrecision(5); renderSpotList(); }
+
+// ---------------------------------------------------------------- synthetic demos with known strain
+// Spot patterns from a local real-space lattice F·a0 (reciprocal lattice F⁻ᵀ g0), small disks, Poisson-like noise.
+$("demoSel").addEventListener("change",async()=>{ const v=$("demoSel").value, label=$("demoSel").selectedOptions[0]?.textContent||""; $("demoSel").value="";
+  try{ if(v==='tmd') await demoTMD(); else if(v) await demoStrain(v); if(S.data) $("info").textContent=`Demo ${label.split(".")[0]}: `+$("info").textContent; }catch(e){ showError(e); } });
+const rotCCW=deg=>{ const a=deg*Math.PI/180, c=Math.cos(a), s=Math.sin(a); return [c,s,-s,c]; };   // [m11,m12,m21,m22], counter-clockwise on screen (y down)
+const mul2=(A,B)=>[A[0]*B[0]+A[1]*B[2], A[0]*B[1]+A[1]*B[3], A[2]*B[0]+A[3]*B[2], A[2]*B[1]+A[3]*B[3]];
+function fieldDomains(sx,sy){
+  if(sy<7) return {F:[1,0,0,1], t:0, vac:true};
+  if(sy<36){ const s=sx+sy+2.5*Math.sin(sy*0.35), dom=((Math.floor(s/11)%2)+2)%2;
+    return dom? {F:mul2(rotCCW(-0.8),[4.10/3.95,0,0,3.93/3.95]), t:1} : {F:mul2(rotCCW(0.8),[1,0,0,4.13/3.95]), t:1}; }
+  return {F:[1,0,0,1], t:1.3};
+}
+function fieldDisloc(sx,sy){
+  const st=1.25, X=(sx-31.6)*st, Y=(sy-32.3)*st, b=3.95, nu=0.3, r2=X*X+Y*Y, k=b/(2*Math.PI), g=r2/(r2+2.5*2.5);
+  const uxs=(x,y)=>k*x*y/(2*(1-nu)*(x*x+y*y)), uy=(x,y)=>-k*((1-2*nu)/(4*(1-nu))*Math.log(x*x+y*y)+(x*x-y*y)/(4*(1-nu)*(x*x+y*y))), h=1e-3;
+  const bxx=k*(-Y/r2)+(uxs(X+h,Y)-uxs(X-h,Y))/(2*h), bxy=k*(X/r2)+(uxs(X,Y+h)-uxs(X,Y-h))/(2*h), byx=(uy(X+h,Y)-uy(X-h,Y))/(2*h), byy=(uy(X,Y+h)-uy(X,Y-h))/(2*h);
+  return {F:mul2(rotCCW(4),[1+g*bxx, g*bxy, g*byx, 1+g*byy]), t:1};
+}
+async function demoStrain(kind){
+  busy("Generating demo dataset…"); await tick();
+  const ny=64, nx=64, ky=128, kx=128, K=ky*kx, data=new Float32Array(ny*nx*K), c0x=64.3, c0y=63.6, Rd=2.4, a0=3.95, kap=35.55, field=kind==="domains"? fieldDomains : fieldDisloc;
+  let seed=11; const rnd=()=>{ seed=(seed*1664525+1013904223)>>>0; return seed/4294967296; };
+  let spare=null; const gauss=()=>{ if(spare!==null){ const t=spare; spare=null; return t; } const u=rnd()+1e-12, v=rnd(), r=Math.sqrt(-2*Math.log(u)); spare=r*Math.sin(2*Math.PI*v); return r*Math.cos(2*Math.PI*v); };
+  const HK=[]; for(let h=-8;h<=8;h++) for(let k=-8;k<=8;k++) if(h||k) HK.push([h,k,0.3+0.7*rnd()]);
+  const qR=new Float32Array(K); for(let y=0;y<ky;y++) for(let x=0;x<kx;x++) qR[y*kx+x]=Math.hypot(x-c0x,y-c0y);
+  const P=new Float32Array(K), truth=new Float64Array(ny*nx*4);
+  const disk=(ox,oy,amp)=>{ const x0=Math.max(0,Math.floor(ox-Rd-1)), x1=Math.min(kx-1,Math.ceil(ox+Rd+1)), y0=Math.max(0,Math.floor(oy-Rd-1)), y1=Math.min(ky-1,Math.ceil(oy+Rd+1));
+    for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const v=Rd+0.5-Math.hypot(x-ox,y-oy); if(v>0) P[y*kx+x]+=amp*Math.min(1,v); } };
+  for(let sy=0;sy<ny;sy++){ for(let sx=0;sx<nx;sx++){
+      const {F,t,vac}=field(sx,sy), p=sy*nx+sx; truth.set(F,p*4);
+      const det=F[0]*F[3]-F[1]*F[2], G=[F[3]/det,-F[2]/det,-F[1]/det,F[0]/det];   // F⁻ᵀ
+      P.fill(0); disk(c0x,c0y, vac? 320 : 320*Math.exp(-0.7*t));
+      if(!vac){ const Ib=90*(1-Math.exp(-1.4*t)); for(const [h,k,w] of HK){ const g0x=h/a0, g0y=k/a0, gx=kap*(G[0]*g0x+G[1]*g0y), gy=kap*(G[2]*g0x+G[3]*g0y), q=Math.hypot(gx,gy); if(q>60) continue; disk(c0x+gx,c0y+gy, Ib*w*Math.exp(-q*q/(2*26*26))); } }
+      const b=p*K; for(let k=0;k<K;k++){ const l=P[k]+0.4+(vac?0:t*4*Math.exp(-qR[k]/18)), v=l+Math.sqrt(l)*gauss(); data[b+k]=v>0?v:0; } }
+    if((sy&7)===7){ busy(`Generating demo dataset… ${Math.round(100*sy/ny)}%`); await tick(); } }
+  window.__demoTruth={kind, F:truth};
+  await setData(data,ny,nx,ky,kx, kind==="domains"? "Simulated tetragonal film (a = 3.93/3.95, c = 4.10–4.13 Å) in a/c stripe domains on a cubic 3.95 Å substrate, vacuum at the top" : "Simulated edge dislocation (b = 3.95 Å along x′, ν = 0.3) in a cubic lattice rotated 4°, 1.25 Å scan step");
+  if(kind==="domains"){ S.ref={x0:0,y0:40,x1:nx-1,y1:ny-1}; $("refInfo").textContent=""; }
+}
+
+// Demo 3: coherent WS2–WSe2 lateral superlattice triangles (after Xie et al., Science 2018; Han et al., Nano Lett. 2018) on amorphous SiNx.
+// Each triangle: lattice rotated by ψ (zigzag edges along the triangle edges), split into three sectors by the lines from the centroid
+// to the vertices; in each sector the stripes run parallel to that sector's edge. Coherent: a∥ (along the stripes) is common, a⊥
+// alternates (WS2 compressed, WSe2 expanded). Small sector rotations and one misfit-dislocation rotation dipole in the big triangle.
+const TMD_TRI=[ {cx:40, cy:52, side:76, psi:0,  per:6, w:[1.6,-1.2,0.5], disl:{x:54.5, y:39.5}},
+                {cx:85, cy:22, side:40, psi:20, per:6, w:[-0.8,0.9,0.3]},
+                {cx:86, cy:83, side:36, psi:40, per:6, w:[0.6,-0.5,1.0]} ];
+function fieldTMD(sx,sy){
+  for(let ti=0;ti<TMD_TRI.length;ti++){ const T=TMD_TRI[ti], rin=T.side/(2*Math.sqrt(3)), px=sx-T.cx, py=sy-T.cy;
+    let best=-Infinity, bi=0, nb=null;
+    for(let i=0;i<3;i++){ const th=(T.psi+[-90,30,150][i])*Math.PI/180, nx=Math.cos(th), ny=-Math.sin(th), d=nx*px+ny*py; if(d>best){ best=d; bi=i; nb=[nx,ny]; } }
+    if(best>rin) continue;
+    const stripe=Math.floor((rin-best)/(T.per/2)), wse2=stripe%2===1;              // outermost stripe WS2, alternating inward
+    const lp=0.997, ln= wse2? 1.012 : 0.986, [nx,ny]=nb, tx=-ny, ty=nx;              // stretch: a∥ along t, a⊥ along n
+    const Sm=[lp*tx*tx+ln*nx*nx, lp*tx*ty+ln*nx*ny, lp*ty*tx+ln*ny*nx, lp*ty*ty+ln*ny*ny];
+    let w=T.w[bi]*1e-3;                                                               // rad
+    if(T.disl){ const dx=sx-T.disl.x, dy=sy-T.disl.y, r2=dx*dx+dy*dy+2.5, bt=0.325/20/(2*Math.PI); w+= -bt*(dx*tx+dy*ty)/r2*9; }
+    const c=Math.cos(w), s=Math.sin(w), R=[c,s,-s,c];                                 // counter-clockwise on screen
+    return {F:mul2(R,Sm), psi:T.psi, tri:ti, wse2, sector:bi};
+  }
+  return null;
+}
+async function demoTMD(){
+  busy("Generating demo dataset…"); await tick();
+  const ny=104, nx=104, ky=64, kx=64, K=ky*kx, data=new Float32Array(ny*nx*K), c0x=32.3, c0y=31.6, Rd=1.5, a0=3.25, kap=13.5;
+  let seed=7; const rnd=()=>{ seed=(seed*1664525+1013904223)>>>0; return seed/4294967296; };
+  let spare=null; const gauss=()=>{ if(spare!==null){ const t=spare; spare=null; return t; } const u=rnd()+1e-12, v=rnd(), r=Math.sqrt(-2*Math.log(u)); spare=r*Math.sin(2*Math.PI*v); return r*Math.cos(2*Math.PI*v); };
+  const shellAmp={1:0.55,3:1,4:0.3,7:0.35,9:0.25,12:0.2,13:0.15}, HK=[]; for(let h=-9;h<=9;h++) for(let k=-9;k<=9;k++){ const s=h*h+k*k-h*k; if(s) HK.push([h,k,(shellAmp[s]||0.1)*(0.85+0.3*rnd())]); }
+  const qR=new Float32Array(K); for(let y=0;y<ky;y++) for(let x=0;x<kx;x++) qR[y*kx+x]=Math.hypot(x-c0x,y-c0y);
+  const P=new Float32Array(K), truth=new Float64Array(ny*nx*4), tri=new Int8Array(ny*nx).fill(-1);
+  const disk=(ox,oy,amp)=>{ const x0=Math.max(0,Math.floor(ox-Rd-1)), x1=Math.min(kx-1,Math.ceil(ox+Rd+1)), y0=Math.max(0,Math.floor(oy-Rd-1)), y1=Math.min(ky-1,Math.ceil(oy+Rd+1));
+    for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const v=Rd+0.5-Math.hypot(x-ox,y-oy); if(v>0) P[y*kx+x]+=amp*Math.min(1,v); } };
+  for(let sy=0;sy<ny;sy++){ for(let sx=0;sx<nx;sx++){
+      const p=sy*nx+sx, f=fieldTMD(sx,sy); P.fill(0); disk(c0x,c0y,2500);
+      if(f){ truth.set(f.F,p*4); tri[p]=f.tri;
+        const ps=f.psi*Math.PI/180, L=[a0*Math.cos(ps), a0*Math.cos(ps+Math.PI/3), -a0*Math.sin(ps), -a0*Math.sin(ps+Math.PI/3)];   // columns a1, a2 (screen, y down)
+        const M=mul2(f.F,L), det=M[0]*M[3]-M[1]*M[2], B=[M[3]/det,-M[2]/det,-M[1]/det,M[0]/det];                                   // M⁻ᵀ: columns b1, b2
+        const Ib=f.wse2? 150 : 130;
+        for(const [h,k,w] of HK){ const gx=kap*(h*B[0]+k*B[1]), gy=kap*(h*B[2]+k*B[3]), q=Math.hypot(gx,gy); if(q>29) continue; disk(c0x+gx,c0y+gy, Ib*w*Math.exp(-q*q/(2*20*20))); } }
+      else truth.set([NaN,NaN,NaN,NaN],p*4);
+      const b=p*K; for(let k=0;k<K;k++){ const q=qR[k], l=P[k]+0.25+3.2*Math.exp(-((q-7.5)**2)/(2*2.6*2.6))+1.2*Math.exp(-q/9), v=l+Math.sqrt(l)*gauss(); data[b+k]=v>0?v:0; } }
+    if((sy&7)===7){ busy(`Generating demo dataset… ${Math.round(100*sy/ny)}%`); await tick(); } }
+  window.__demoTruth={kind:"tmd", F:truth, tri};
+  $("spHw").value=2;
+  await setData(data,ny,nx,ky,kx,"Simulated WS2–WSe2 coherent lateral superlattice triangles (a∥ common, a⊥ −1.4% / +1.2%) on amorphous SiNx; lattices rotated 0°, 20°, 40°; ~20 nm scan step");
+  // start inside the big triangle: averaging box there, spots suggested from its EWPC
+  S.rsMode="rect"; segSet("rsSeg","rect"); S.rsRect={x0:32,y0:46,x1:48,y1:62}; S.probe={x:40,y:54};
+  suggestSpots(true); renderSpotList(); setImSrc("spots"); $("dpShow").value="probe"; update(true,true); refreshSteps();
+  $("status").textContent="Three triangles with different lattice orientations: the spot windows were picked from the EWPC averaged over the orange box in the large triangle, so the cepstral dark field lights up that triangle only. Move the box into another triangle and press Suggest spots to switch.";
+}
+
+// ---------------------------------------------------------------- file entry
+$("file").addEventListener("change",e=>{ const f=e.target.files[0]; if(f) openFile(f); e.target.value=""; });
+let dragN=0;
+window.addEventListener("dragenter",e=>{ e.preventDefault(); dragN++; $("drop").style.display="flex"; });
+window.addEventListener("dragleave",e=>{ dragN--; if(dragN<=0){ dragN=0; $("drop").style.display="none"; } });
+window.addEventListener("dragover",e=>e.preventDefault());
+window.addEventListener("drop",e=>{ e.preventDefault(); dragN=0; $("drop").style.display="none"; const f=e.dataTransfer.files[0]; if(f) openFile(f); });
+
+async function openFile(f){
+  const ext=(f.name.split(".").pop()||"").toLowerCase();
+  try{
+    if(["h5","hdf5","emd","py4dstem","nxs","hdf"].includes(ext)) await loadHDF5(f);
+    else if(["tif","tiff"].includes(ext)) await loadTIFF(f);
+    else if(ext==="npy") await loadNPY(f);
+    else if(ext==="mat") await loadMAT(f);
+    else await rawDialog(f);
+  }catch(e){ showError(e); }
+}
+
+// ask user for scan shape of an (N, ky, kx) stack
+function askScanShape(N, ky, kx, name, hint, onOK){
+  const [a,b]=hint||factorGuess(N);
+  modal(`<h3>Scan shape</h3><div class="hint">${name}: ${N} frames of ${ky}×${kx}. Enter the scan grid (rows × cols = ${N}).</div>
+   <div class="grid"><label>Scan rows (y)</label><input type="number" id="mRows" value="${a}" min="1"><label>Scan cols (x)</label><input type="number" id="mCols" value="${b}" min="1"></div>
+   <div class="hint err" id="mErr"></div>
+   <div class="actions"><button onclick="closeModal()">Cancel</button><button class="primary" id="mOK">Load</button></div>`);
+  $("mRows").addEventListener("input",()=>{ const r=+$("mRows").value; if(r>0 && N%r===0) $("mCols").value=N/r; });
+  $("mOK").onclick=async()=>{ const r=+$("mRows").value, c=+$("mCols").value; if(r*c>N||r<1||c<1){ $("mErr").textContent=`rows × cols must be ≤ ${N}`; return; } closeModal(); try{ await onOK(r,c); }catch(e){ showError(e); } };
+}
+
+// ---------------------------------------------------------------- HDF5 (h5wasm)
+let H5=null;
+async function getH5(){
+  if(H5) return H5; let last;
+  for(const u of ["https://cdn.jsdelivr.net/npm/h5wasm@0.7/dist/esm/hdf5_hl.js","https://cdn.jsdelivr.net/npm/h5wasm@0.8/dist/esm/hdf5_hl.js","https://unpkg.com/h5wasm@0.7/dist/esm/hdf5_hl.js","https://cdn.jsdelivr.net/npm/h5wasm/dist/esm/hdf5_hl.js"]){
+    try{ const m=await import(u); const h5=m.default||m.h5wasm||m; const Mod=await h5.ready; const FS=(Mod&&Mod.FS)||h5.FS||m.FS; if(!FS) throw new Error("h5wasm FS not found"); H5={h5,FS}; return H5; }catch(e){ last=e; }
+  }
+  throw new Error("Could not load the HDF5 reader (h5wasm) from the CDN: "+(last&&last.message));
+}
+// Detector / scan shape hints stored in the file (attributes or tiny datasets). Keys are matched on the
+// lowercased name with non-alphanumerics removed. rows = first (slow) pattern axis, cols = second (fast) axis.
+const H5HINT={
+  detRows:["ypixelsindetector","detectorrows","detectorheight","detectorny","framerows","frameheight","qnx","numrows","nrows"],
+  detCols:["xpixelsindetector","detectorcols","detectorcolumns","detectorwidth","detectornx","framecols","framewidth","qny","numcols","ncols"],
+  detPair:["detectorshape","detectorsize","frameshape","framesize","patternshape","diffractionshape","dpshape","signalshape","sigshape","detshape"],
+  scanRows:["rnx","scanrows","scanheight","scansizey","scanny","scany"],
+  scanCols:["rny","scancols","scanwidth","scansizex","scannx","scanx"],
+  scanPair:["scanshape","scansize","navigationshape","navshape","scandimensions","realspaceshape"]};
+function h5Nums(v){ if(v==null) return []; if(typeof v==="string") return (v.match(/\d+/g)||[]).map(Number);
+  if(typeof v==="number"||typeof v==="bigint") return [Number(v)]; if(v.length!==undefined) return Array.from(v,Number); return []; }
+async function loadHDF5(f, mat=false){
+  busy("Loading HDF5 reader…"); const {h5,FS}=await getH5();
+  busy(`Reading ${f.name} (${(f.size/1048576).toFixed(0)} MB)…`); await tick();
+  const fname="/in_"+Date.now()+".h5";
+  FS.writeFile(fname, new Uint8Array(await f.arrayBuffer()));
+  const file=new h5.File(fname,"r"); const found=[], hints={};
+  const norm=k=>String(k).toLowerCase().replace(/[^a-z0-9]/g,"");
+  const CAL={mradperpixel:1, scanstepa:1, beamenergykv:1, convergencesemianglemrad:1, defocusa:1, csmm:1, scanrotationdeg:1, scanflip:1,
+    rpixelsize:1, qpixelsize:1, qrrotationdegrees:1, qrflip:1};   // last row: py4DSTEM Calibration
+  const CALS={rpixelunits:1, qpixelunits:1};
+  const note=(name,val,where)=>{ const k=norm(name), n=h5Nums(val).filter(x=>Number.isFinite(x));
+    if(CAL[k] && n.length===1 && !(k in (hints.cal||={}))) hints.cal[k]=typeof val==="number"? val : (val&&val.length===1? Number(val[0]) : n[0]);
+    if(CALS[k] && !(k in (hints.cal||={}))){ const t= typeof val==="string"? val : (val instanceof Uint8Array? new TextDecoder().decode(val) : String(val)); hints.cal[k]=t.replace(/\0+$/,"").trim(); }
+    for(const [key,list] of Object.entries(H5HINT)) if(list.includes(k)){
+      const pair=key.endsWith("Pair"); if(pair? n.length<2 : n.length!==1) continue;
+      const vals=pair? n.slice(-2) : n; if(vals.some(x=>!Number.isInteger(x)||x<2)) continue;
+      if(!hints[key]) hints[key]={v:vals, where}; } };
+  const attrsOf=(o,p)=>{ let a; try{ a=o.attrs; }catch{ return; } if(!a) return;
+    for(const [k,at] of Object.entries(a)){ let v; try{ v= at && at.value!==undefined ? at.value : at; }catch{ continue; } note(k,v,`${p||"/"} @${k}`); } };
+  const walk=(g,path,depth)=>{ if(depth>12) return; attrsOf(g,path); let keys=[]; try{keys=g.keys();}catch{return;}
+    for(const k of keys){ let o; try{o=g.get(k);}catch{continue;} if(!o) continue; const p=path+"/"+k;
+      const t=o.type; if(t==="Group"||(h5.Group&&o instanceof h5.Group)) walk(o,p,depth+1);
+      else if(t==="Dataset"||(h5.Dataset&&o instanceof h5.Dataset)){ const sh=o.shape||[], n=sh.reduce((a,b)=>a*b,1); attrsOf(o,p);
+        if(n<=4){ try{ note(k,o.value,p); }catch{} }
+        if(sh.length>=3&&sh.length<=4 || sh.length===2&&!mat&&n>=4096*16) found.push({path:p,shape:sh,dtype:String(o.dtype)}); } } };
+  walk(file,"",0); busy();
+  const cleanup=()=>{ try{file.close();}catch{} try{FS.unlink(fname);}catch{} };
+  if(!found.length){ cleanup(); throw new Error("No 2D, 3D or 4D datasets found in this HDF5 file."); }
+  const size=s=>s.reduce((a,b)=>a*b,1);
+  found.sort((a,b)=>(b.shape.length-a.shape.length)||(size(b.shape)-size(a.shape)));
+  if(mat){
+    const read=async(entry, rows, cols)=>{ busy(`Reading ${entry.path}…`); await tick();
+      let v=file.get(entry.path.slice(1)).value; cleanup(); if(Array.isArray(v)) v=Float32Array.from(v);
+      await matSet(v, entry.shape.slice().reverse(), ORD_SAVED, f.name+":"+entry.path.slice(1), rows, cols); };
+    matDialog(found.map(d=>({name:d.path.slice(1), dims:d.shape.slice().reverse(), dtype:d.dtype})), f.name, cleanup,
+      (i,ord,r,c)=>{ ORD_SAVED=ord; return read(found[i],r,c); }); return; }
+  h5LayoutDialog(f.name, found, hints, cleanup, async(entry, L)=>{
+    busy(`Reading ${entry.path}…`); await tick();
+    let v=file.get(entry.path.slice(1)).value; cleanup(); if(Array.isArray(v)) v=Float32Array.from(v);
+    if(L.patFirst){ busy("Reordering (patterns stored first)…"); await tick();   // [K][N] → [N][K]
+      const K=L.K, N=L.N, out=new v.constructor(N*K); for(let k=0;k<K;k++){ const b=k*N; for(let p=0;p<N;p++) out[p*K+k]=v[b+p]; } v=out; }
+    await setData(v, L.ny, L.nx, L.ky, L.kx, `${f.name}:${entry.path}`);
+    applyH5Cal(hints.cal);
+  });
+}
+// The data is split into a block of scan positions (N) and a block of pattern pixels (K) at some axis.
+// Patterns-last [N…][K…] is the usual C layout; patterns-first [K…][N…] needs a transpose.
+function h5Layouts(sh){
+  const out=[], nd=sh.length, P=a=>a.reduce((x,y)=>x*y,1);
+  for(let s=1;s<nd;s++){ const A=sh.slice(0,s), B=sh.slice(s); if(A.length>2||B.length>2) continue;
+    out.push({patFirst:false, scanDims:A, patDims:B}); out.push({patFirst:true, scanDims:B, patDims:A}); }
+  return out.map(o=>({...o, N:P(o.scanDims), K:P(o.patDims)}));
+}
+function h5LayoutDialog(fname, found, hints, cleanup, onOK){
+  const det = hints.detPair || (hints.detRows&&hints.detCols ? {v:[hints.detRows.v[0],hints.detCols.v[0]], where:`${hints.detRows.where}, ${hints.detCols.where}`} : null);
+  const scan = hints.scanPair || (hints.scanRows&&hints.scanCols ? {v:[hints.scanRows.v[0],hints.scanCols.v[0]], where:`${hints.scanRows.where}, ${hints.scanCols.where}`} : null);
+  const metaTxt=[det&&`pattern ${det.v[0]} × ${det.v[1]} (${det.where})`, scan&&`scan ${scan.v[0]} × ${scan.v[1]} (${scan.where})`].filter(Boolean).join("; ");
+  const opts=found.map((d,i)=>`<option value="${i}">${d.path}  [${d.shape.join("×")}] ${d.dtype}</option>`).join("");
+  modal(`<h3>Choose a dataset</h3>
+    <div class="hint">Shape metadata in the file: ${metaTxt? metaTxt.replace(/</g,"&lt;") : "none found"}.</div>
+    <div class="grid"><label>Dataset</label><select id="mDs">${opts}</select>
+      <label>Layout</label><select id="mLay"></select>
+      <label>Pattern rows × cols</label><span class="pair"><input type="number" id="mKy" min="1" style="width:6em"> × <input type="number" id="mKx" min="1" style="width:6em"></span>
+      <label>Scan rows × cols</label><span class="pair"><input type="number" id="mNy" min="1" style="width:6em"> × <input type="number" id="mNx" min="1" style="width:6em"></span></div>
+    <div class="hint" id="mH"></div><div class="hint err" id="mErr"></div>
+    <div class="actions"><button id="mCancel">Cancel</button><button class="primary" id="mOK">Load</button></div>`);
+  let lays=[];
+  const fill=()=>{ const L=lays[+$("mLay").value], two=(d,K,m)=> d.length===2 ? (m && m.v[0]*m.v[1]===K && m.v[0]!==d[0] && m.v[0]!==d[1] ? m.v : d) : (m && m.v[0]*m.v[1]===K ? m.v : factorGuess(K));
+    const k=two(L.patDims,L.K,det); $("mKy").value=k[0]; $("mKx").value=k[1];
+    const sc= L.scanDims.length===2 ? L.scanDims : (scan && scan.v[0]*scan.v[1]<=L.N ? scan.v : factorGuess(L.N)); $("mNy").value=sc[0]; $("mNx").value=sc[1];
+    const msgs=[];
+    if(det && (det.v[0]*det.v[1]!==L.K)) msgs.push(`The file says the pattern is ${det.v[0]} × ${det.v[1]} = ${det.v[0]*det.v[1]} pixels, but this layout has ${L.K} per pattern.`);
+    else if(det && L.patDims.length===2 && det.v[0]!==L.patDims[0]) msgs.push(det.v[0]===L.patDims[1] ? `The file metadata lists the pattern as ${det.v[0]} × ${det.v[1]}, the dataset's axes the other way round (${L.patDims.join(" × ")}); the dataset's own axes are used. Swap rows and cols here if the pattern looks scrambled.` : `The dataset's pattern axes are ${L.patDims.join(" × ")}, but the file metadata says ${det.v[0]} × ${det.v[1]}; the metadata shape is used (same pixel count and memory order).`);
+    if(L.patDims.length===1) msgs.push(`Each pattern is stored flattened (${L.K} values); rows × cols must multiply to ${L.K}.`);
+    if(L.scanDims.length===1) msgs.push(`Scan positions are stored as one list of ${L.N} frames, filled row by row.`);
+    if(L.patFirst) msgs.push("Patterns are stored first, so the data will be transposed on loading.");
+    $("mH").innerHTML=msgs.join("<br>"); $("mErr").textContent=""; };
+  const pick=()=>{ const e=found[+$("mDs").value]; lays=h5Layouts(e.shape);
+    const score=L=>{ let s=0; if(det){ if(L.K===det.v[0]*det.v[1]) s+=10; if(L.patDims.length===2 && L.patDims[0]===det.v[0] && L.patDims[1]===det.v[1]) s+=5; }
+      if(scan && L.N===scan.v[0]*scan.v[1]) s+=4; if(!L.patFirst) s+=2; if(L.patDims.length===2) s+=1; if(L.N===1||L.K<16) s-=50; return s; };
+    let best=0; lays.forEach((L,i)=>{ if(score(L)>score(lays[best])) best=i; });
+    const nm=(d)=>d.join(" × ");
+    $("mLay").innerHTML=lays.map((L,i)=>`<option value="${i}">${L.patFirst? `patterns first: pattern [${nm(L.patDims)}], scan [${nm(L.scanDims)}]` : `scan [${nm(L.scanDims)}], pattern [${nm(L.patDims)}]`}${L.patDims.length===1?" (flattened)":""}</option>`).join("");
+    $("mLay").value=best; fill(); };
+  $("mDs").addEventListener("change",pick); $("mLay").addEventListener("change",fill);
+  $("mKy").addEventListener("input",()=>{ const L=lays[+$("mLay").value], r=+$("mKy").value; if(r>0 && L.K%r===0) $("mKx").value=L.K/r; });
+  $("mNy").addEventListener("input",()=>{ const L=lays[+$("mLay").value], r=+$("mNy").value; if(r>0 && L.N%r===0) $("mNx").value=L.N/r; });
+  pick();
+  $("mCancel").onclick=()=>{ cleanup(); closeModal(); };
+  $("mOK").onclick=async()=>{ const e=found[+$("mDs").value], L=lays[+$("mLay").value], ky=+$("mKy").value, kx=+$("mKx").value, ny=+$("mNy").value, nx=+$("mNx").value;
+    if(ky*kx!==L.K){ $("mErr").textContent=`Pattern rows × cols must equal ${L.K}.`; return; }
+    if(ny<1||nx<1||ny*nx>L.N){ $("mErr").textContent=`Scan rows × cols must be at most ${L.N}.`; return; }
+    if(L.patFirst && ny*nx!==L.N){ $("mErr").textContent=`With patterns stored first, scan rows × cols must equal ${L.N}.`; return; }
+    closeModal(); try{ await onOK(e,{...L,ky,kx,ny,nx}); }catch(err){ cleanup(); showError(err); } };
+}
+
+// ---------------------------------------------------------------- TIFF
+async function inflate(u8){ const ds=new DecompressionStream("deflate"); const out=await new Response(new Blob([u8]).stream().pipeThrough(ds)).arrayBuffer(); return new Uint8Array(out); }
+function lzwDecode(input, expected){
+  const out=new Uint8Array(expected); let op=0; let dict=[], bitPos=0, codeLen=9, prev=null;
+  const reset=()=>{ dict=[]; for(let i=0;i<256;i++) dict[i]=[i]; dict[256]=null; dict[257]=null; codeLen=9; };
+  reset(); const nbits=input.length*8;
+  const read=()=>{ if(bitPos+codeLen>nbits) return 257; let v=0; for(let i=0;i<codeLen;i++){ const b=bitPos+i; v=(v<<1)|((input[b>>3]>>(7-(b&7)))&1); } bitPos+=codeLen; return v; };
+  while(op<expected){
+    const code=read(); if(code===257) break;
+    if(code===256){ reset(); const c=read(); if(c===257) break; const e=dict[c]; for(const x of e) out[op++]=x; prev=e; continue; }
+    let entry; if(code<dict.length && dict[code]) entry=dict[code]; else if(code===dict.length) entry=prev.concat([prev[0]]); else break;
+    for(const x of entry){ if(op<expected) out[op++]=x; }
+    dict.push(prev.concat([entry[0]])); prev=entry;
+    if(dict.length+1>=(1<<codeLen) && codeLen<12) codeLen++;
+  }
+  return out;
+}
+async function loadTIFF(f){
+  busy(`Reading ${f.name}…`); await tick();
+  const buf=await f.arrayBuffer(), dv=new DataView(buf), u8=new Uint8Array(buf);
+  const le = dv.getUint16(0)===0x4949; if(!le && dv.getUint16(0)!==0x4D4D) throw new Error("Not a TIFF file.");
+  const magic=dv.getUint16(2,le), big=magic===43; if(magic!==42&&!big) throw new Error("Bad TIFF magic number.");
+  const u16=o=>dv.getUint16(o,le), u32=o=>dv.getUint32(o,le), u64=o=>Number(dv.getBigUint64(o,le));
+  const TS={1:1,2:1,3:2,4:4,5:8,6:1,7:1,8:2,9:4,10:8,11:4,12:8,16:8,17:8,18:8};
+  const rdv=(type,o)=>type===3?u16(o):type===4||type===13?u32(o):type===16||type===18?u64(o):type===1||type===7?u8[o]:type===8?dv.getInt16(o,le):type===9?dv.getInt32(o,le):type===11?dv.getFloat32(o,le):type===12?dv.getFloat64(o,le):u32(o);
+  let off = big? u64(8) : u32(4); const ifds=[];
+  while(off && off<buf.byteLength && ifds.length<1e7){
+    const n = big? u64(off) : u16(off), es=big?20:12, base=off+(big?8:2), tags={};
+    for(let i=0;i<n;i++){ const e=base+i*es, tag=u16(e), type=u16(e+2), cnt=big?u64(e+4):u32(e+4), sz=(TS[type]||1)*cnt, inl=big?8:4;
+      const vo = sz<=inl ? e+(big?12:8) : (big?u64(e+12):u32(e+8));
+      if(tag===270){ tags[tag]=new TextDecoder().decode(u8.subarray(vo,vo+cnt)); continue; }
+      if([256,257,258,259,273,277,278,279,284,317,339,322,323,324,325].includes(tag)){ const a=[]; for(let j=0;j<cnt;j++) a.push(rdv(type,vo+j*(TS[type]||1))); tags[tag]=a; } }
+    ifds.push(tags); off = big? u64(base+n*es) : u32(base+n*es);
+    if((ifds.length&4095)===0){ busy(`Indexing TIFF pages… ${ifds.length}`); await tick(); }
+  }
+  const t0=ifds[0], W=t0[256][0], H=t0[257][0], bps=(t0[258]||[1])[0], comp=(t0[259]||[1])[0], spp=(t0[277]||[1])[0], fmt=(t0[339]||[1])[0], pred=(t0[317]||[1])[0];
+  if(t0[322]) throw new Error("Tiled TIFFs are not supported; please save as a strip-based TIFF stack.");
+  if(spp!==1) throw new Error("Only single-channel (grayscale) TIFFs are supported.");
+  let nFrames=ifds.length, imagejContig=false;
+  const desc=t0[270]||""; const mImg=/images=(\d+)/.exec(desc);
+  if(ifds.length===1 && mImg && +mImg[1]>1 && comp===1){ nFrames=+mImg[1]; imagejContig=true; }
+  const T = fmt===3 ? (bps===32?Float32Array:bps===64?Float64Array:null)
+          : fmt===2 ? ({8:Int8Array,16:Int16Array,32:Int32Array})[bps] : ({8:Uint8Array,16:Uint16Array,32:Uint32Array})[bps];
+  if(!T) throw new Error(`Unsupported TIFF sample type (bits=${bps}, format=${fmt}).`);
+  const B=bps/8, fbytes=W*H*B;
+  const out=new T(nFrames*W*H), ob=new Uint8Array(out.buffer);
+  for(let i=0;i<nFrames;i++){
+    const t = imagejContig? t0 : ifds[i];
+    if(!imagejContig && (t[256][0]!==W||t[257][0]!==H)) throw new Error(`Page ${i} has a different size from page 0.`);
+    const dst=i*fbytes;
+    if(imagejContig){ ob.set(u8.subarray(t0[273][0]+i*fbytes, t0[273][0]+(i+1)*fbytes), dst); }
+    else { const so=t[273], sc=t[279]; let p=dst; const rps=(t[278]||[H])[0];
+      for(let s=0;s<so.length;s++){ let chunk=u8.subarray(so[s], so[s]+sc[s]);
+        const rows=Math.min(rps, H-s*rps), need=rows*W*B;
+        if(comp===8||comp===32946) chunk=await inflate(chunk);
+        else if(comp===5) chunk=lzwDecode(chunk, need);
+        else if(comp!==1) throw new Error(`Unsupported TIFF compression (${comp}). Use uncompressed, LZW, or deflate.`);
+        ob.set(chunk.subarray(0,Math.min(need,chunk.length)), p);
+        if(pred===2 && comp!==1){ // horizontal differencing, done on native-endian decoded bytes
+          if(!le && B>1) swapBytes(ob,p,need,B);
+          const v=new T(out.buffer, p, rows*W); for(let r=0;r<rows;r++) for(let x=1;x<W;x++) v[r*W+x]+=v[r*W+x-1];
+          if(!le && B>1) swapBytes(ob,p,need,B);
+        }
+        p+=need; } }
+    if((i&1023)===1023){ busy(`Decoding TIFF frames… ${Math.round(100*i/nFrames)}%`); await tick(); }
+  }
+  if(!le && B>1) swapBytes(ob,0,ob.length,B);
+  busy();
+  if(nFrames===1) throw new Error("This TIFF has a single 2D image. A 4D-STEM TIFF should be a stack with one diffraction pattern per page.");
+  askScanShape(nFrames,H,W,f.name,null,(r,c)=>setData(out,r,c,H,W,f.name));
+}
+function swapBytes(b,start,len,B){ for(let i=start;i<start+len;i+=B) for(let j=0;j<B/2;j++){ const t=b[i+j]; b[i+j]=b[i+B-1-j]; b[i+B-1-j]=t; } }
+
+
+// ---------------------------------------------------------------- MATLAB .mat (v5/v7 natively; v7.3 is HDF5)
+// MATLAB arrays are column-major: A(d1,d2,d3,d4) has d1 fastest. We map them so that a pattern looks the same as
+// imagesc(A(:,:,i,j)) in MATLAB (first dimension = rows), whichever order the scan and detector dimensions come in.
+let ORD_SAVED="kkss";
+async function loadMAT(f){
+  busy(`Reading ${f.name}…`); await tick();
+  const head=new Uint8Array(await f.slice(0,1032).arrayBuffer()), txt=new TextDecoder("latin1").decode(head.subarray(0,116));
+  const isH5=o=>head[o]===0x89&&head[o+1]===0x48&&head[o+2]===0x44&&head[o+3]===0x46;
+  if(/MATLAB 7\.3/.test(txt) || isH5(0) || isH5(512) || isH5(1024)){ busy(); return loadHDF5(f,true); }
+  if(!/^MATLAB 5\.0 MAT-file/.test(txt)) throw new Error("Not a MATLAB 5/7/7.3 MAT-file (MATLAB 4 files are not supported; re-save with save(..., '-v7') or '-v7.3').");
+  if(String.fromCharCode(head[126],head[127])!=="IM") throw new Error("Big-endian MAT-files are not supported.");
+  const buf=await f.arrayBuffer(), u8=new Uint8Array(buf), dv=new DataView(buf), vars=[];
+  for(let off=128; off+8<=buf.byteLength; ){
+    const type=dv.getUint32(off,true), nb=dv.getUint32(off+4,true), body=u8.subarray(off+8, off+8+nb);
+    if(type===15){ const h=matHeader(await inflateHead(body, 4096)); if(h) vars.push({...h, z:body}); off+=8+nb; }
+    else { if(type===14){ const h=matHeader(u8.subarray(off, off+8+Math.min(nb,4096))); if(h) vars.push({...h, raw:u8.subarray(off,off+8+nb)}); } off+=8+nb; off+=(8-off%8)%8; }
+  }
+  busy();
+  const ok=vars.filter(v=>v.numeric && (v.dims.length===4 || v.dims.length===3));
+  if(!ok.length) throw new Error(`No 3D or 4D numeric arrays found${vars.length?` (variables: ${vars.map(v=>`${v.name} [${v.dims.join("×")}] ${v.cls}`).join(", ")})`:""}. Cell arrays and structs are not read; save the 4D array as its own variable.`);
+  ok.sort((a,b)=>(b.dims.length-a.dims.length)||(b.dims.reduce((x,y)=>x*y,1)-a.dims.reduce((x,y)=>x*y,1)));
+  matDialog(ok.map(v=>({name:v.name, dims:v.dims, dtype:v.cls+(v.complex?" (complex: real part used)":"")})), f.name, ()=>{}, async(i,ord,r,c)=>{
+    const v=ok[i]; busy(`${v.z?"Decompressing":"Reading"} ${v.name}…`); await tick();
+    const el = v.z ? await inflate(v.z) : v.raw;
+    const data=matData(el); await matSet(data, v.dims, ord, `${f.name}:${v.name}`, r, c);
+  });
+}
+async function inflateHead(u8, n){
+  const rd=new Blob([u8]).stream().pipeThrough(new DecompressionStream("deflate")).getReader(), parts=[]; let len=0;
+  try{ while(len<n){ const {value,done}=await rd.read(); if(done) break; parts.push(value); len+=value.length; } } catch(e){} try{ rd.cancel(); }catch(e){}
+  const out=new Uint8Array(len); let p=0; for(const x of parts){ out.set(x,p); p+=x.length; } return out;
+}
+const MAT_T={1:Int8Array,2:Uint8Array,3:Int16Array,4:Uint16Array,5:Int32Array,6:Uint32Array,7:Float32Array,9:Float64Array,12:BigInt64Array,13:BigUint64Array};
+const MAT_CLS={1:"cell",2:"struct",3:"object",4:"char",5:"sparse",6:"double",7:"single",8:"int8",9:"uint8",10:"int16",11:"uint16",12:"int32",13:"uint32",14:"int64",15:"uint64"};
+function matSub(u8, o){   // one sub-element: {type, data offset, nbytes, next offset}
+  const dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength), w=dv.getUint32(o,true);
+  if(w>>>16){ return {type:w&0xffff, at:o+4, nb:w>>>16, next:o+8}; }
+  const nb=dv.getUint32(o+4,true); return {type:w, at:o+8, nb, next:o+8+nb+((8-nb%8)%8)};
+}
+function matHeader(el){   // el = full miMATRIX element (tag + body), possibly truncated after the header
+  if(el.length<16) return null; const dv=new DataView(el.buffer,el.byteOffset,el.byteLength);
+  if(dv.getUint32(0,true)!==14) return null;
+  const fl=matSub(el,8), flags=dv.getUint32(fl.at,true), cls=flags&0xff, complex=!!(flags&0x800);
+  const dm=matSub(el,fl.next), dims=[]; for(let i=0;i<dm.nb/4;i++) dims.push(dv.getInt32(dm.at+4*i,true));
+  const nm=matSub(el,dm.next), name=new TextDecoder().decode(el.subarray(nm.at,nm.at+nm.nb));
+  return {name, dims, cls:MAT_CLS[cls]||`class ${cls}`, numeric:cls>=6&&cls<=15, complex, dataAt:nm.next};
+}
+function matData(el){
+  const h=matHeader(el), d=matSub(el,h.dataAt), T=MAT_T[d.type];
+  if(!T) throw new Error(`Unsupported MAT data type ${d.type}.`);
+  return new T(el.slice(d.at, d.at+d.nb).buffer);   // copy (also fixes alignment)
+}
+function matDialog(list, fname, cleanup, onOK){
+  const opts=list.map((d,i)=>`<option value="${i}">${d.name}  [${d.dims.join("×")}] ${d.dtype}</option>`).join("");
+  modal(`<h3>MATLAB file: choose an array</h3>
+    <div class="hint">Sizes are shown as in MATLAB, size(A). Each pattern is shown as imagesc(A(:,:,…)) would show it (first dimension = rows).</div>
+    <div class="grid"><label>Variable</label><select id="mDs">${opts}</select>
+      <label>Dimension order</label><select id="mOrd"><option value="kkss">(k rows, k cols, scan rows, scan cols): detector first</option><option value="sskk">(scan rows, scan cols, k rows, k cols): scan first</option><option value="kkts">(k rows, k cols, scan cols, scan rows): detector first, x before y</option></select></div>
+    <div class="hint" id="mH"></div>
+    <div class="actions"><button id="mCancel">Cancel</button><button class="primary" id="mOK">Load</button></div>`);
+  const guess=()=>{ const d=list[+$("mDs").value].dims, three=d.length===3;
+    $("mOrd").disabled=three; if(!three) { const sqK=d[0]===d[1], sqS=d[2]===d[3];   // the detector is usually the square pair; if both or neither are square, assume detector first unless the trailing pair is clearly larger
+      $("mOrd").value = (sqS && !sqK) || (!sqS && !sqK && d[2]*d[3]>d[0]*d[1]) ? "sskk" : "kkss"; }
+    $("mH").textContent = three? `3D array: read as (k rows, k cols, frames) and you will be asked for the scan shape; frames fill the scan row by row.` : ""; };
+  $("mDs").addEventListener("change",guess); guess();
+  $("mCancel").onclick=()=>{ cleanup(); closeModal(); };
+  $("mOK").onclick=async()=>{ const i=+$("mDs").value, ord=$("mOrd").value, d=list[i]; closeModal();
+    try{ if(d.dims.length===4) await onOK(i,ord); else askScanShape(d.dims[2],d.dims[0],d.dims[1],d.name,null,(r,c)=>onOK(i,ord,r,c)); }catch(e){ cleanup(); showError(e); } };
+}
+// column-major MATLAB data → our row-major (scan row, scan col, k row, k col)
+async function matSet(src, dims, ord, name, rows, cols){
+  busy("Reordering MATLAB (column-major) data…"); await tick();
+  let ky,kx,ny,nx, sKy,sKx,sY,sX;   // strides into the column-major source
+  const st=[1]; for(let i=1;i<dims.length;i++) st[i]=st[i-1]*dims[i-1];
+  if(dims.length===3){ [ky,kx]=dims; ny=rows; nx=cols; sKy=st[0]; sKx=st[1]; sY=st[2]*nx; sX=st[2]; }
+  else if(ord==="sskk"){ [ny,nx,ky,kx]=dims; sY=st[0]; sX=st[1]; sKy=st[2]; sKx=st[3]; }
+  else if(ord==="kkts"){ [ky,kx,nx,ny]=dims; sKy=st[0]; sKx=st[1]; sX=st[2]; sY=st[3]; }
+  else { [ky,kx,ny,nx]=dims; sKy=st[0]; sKx=st[1]; sY=st[2]; sX=st[3]; }
+  const out=new src.constructor(ny*nx*ky*kx); let o=0;
+  for(let y=0;y<ny;y++){ for(let x=0;x<nx;x++){ const b=y*sY+x*sX;
+      for(let r=0;r<ky;r++){ const br=b+r*sKy; for(let c=0;c<kx;c++) out[o++]=src[br+c*sKx]; } }
+    if((y&7)===7){ busy(`Reordering MATLAB (column-major) data… ${Math.round(100*y/ny)}%`); await tick(); } }
+  busy(); await setData(out,ny,nx,ky,kx,name);
+}
+
+// ---------------------------------------------------------------- NPY
+async function loadNPY(f){
+  busy(`Reading ${f.name}…`); await tick();
+  const buf=await f.arrayBuffer(), u8=new Uint8Array(buf), dv=new DataView(buf);
+  if(u8[0]!==0x93||String.fromCharCode(...u8.subarray(1,6))!=="NUMPY") throw new Error("Not a .npy file.");
+  const major=u8[6], hl= major===1? dv.getUint16(8,true) : dv.getUint32(8,true), ho= major===1?10:12;
+  const hdr=new TextDecoder().decode(u8.subarray(ho,ho+hl));
+  const descr=/'descr':\s*'([^']+)'/.exec(hdr)[1], fo=/'fortran_order':\s*(True|False)/.exec(hdr)[1]==="True";
+  const shape=/'shape':\s*\(([^)]*)\)/.exec(hdr)[1].split(",").map(s=>s.trim()).filter(Boolean).map(Number);
+  if(fo) throw new Error("Fortran-ordered .npy arrays are not supported (save with np.ascontiguousarray).");
+  const T={"f4":Float32Array,"f8":Float64Array,"u1":Uint8Array,"u2":Uint16Array,"u4":Uint32Array,"i1":Int8Array,"i2":Int16Array,"i4":Int32Array,"i8":BigInt64Array,"u8":BigUint64Array}[descr.slice(1)];
+  if(!T) throw new Error(`Unsupported dtype ${descr}`);
+  const start=ho+hl, n=shape.reduce((a,b)=>a*b,1), bytes=n*T.BYTES_PER_ELEMENT;
+  const copy=buf.slice(start,start+bytes);
+  if(descr[0]===">" && T.BYTES_PER_ELEMENT>1) swapBytes(new Uint8Array(copy),0,bytes,T.BYTES_PER_ELEMENT);
+  const arr=new T(copy); busy();
+  if(shape.length===4) await setData(arr,...shape,f.name);
+  else if(shape.length===3) askScanShape(shape[0],shape[1],shape[2],f.name,null,(r,c)=>setData(arr,r,c,shape[1],shape[2],f.name));
+  else throw new Error(`Expected a 3D or 4D array; got shape (${shape.join(", ")}).`);
+}
+
+// ---------------------------------------------------------------- RAW (EMPAD and generic)
+async function rawDialog(f){
+  const empadFrame=128*130*4, isEmpad = f.size%empadFrame===0;
+  const m=/_x(\d+)_y(\d+)/i.exec(f.name);
+  let rows,cols; if(m){ cols=+m[1]; rows=+m[2]; } else if(isEmpad){ [rows,cols]=factorGuess(f.size/empadFrame); } else { rows=cols=""; }
+  modal(`<h3>Raw binary</h3><div class="hint">${f.name} — ${f.size.toLocaleString()} bytes. ${isEmpad?"Size matches EMPAD frames (128×130 float32), so the EMPAD preset is filled in.":""}</div>
+    <div class="grid">
+      <label>Preset</label><select id="rPre"><option value="empad">EMPAD (128×130 float32, crop 2 rows)</option><option value="custom">Custom</option></select>
+      <label>Header bytes</label><input type="number" id="rHdr" value="0" min="0">
+      <label>Data type</label><select id="rDt"><option>float32</option><option>uint16</option><option>int16</option><option>uint8</option><option>uint32</option><option>int32</option><option>float64</option></select>
+      <label>Byte order</label><select id="rEnd"><option value="le">Little-endian</option><option value="be">Big-endian</option></select>
+      <label>Frame width (cols)</label><input type="number" id="rW" value="128">
+      <label>Frame height (rows, stored)</label><input type="number" id="rH" value="130">
+      <label>Rows to keep</label><input type="number" id="rKeep" value="128">
+      <label>Scan rows (y)</label><input type="number" id="rRows" value="${rows}">
+      <label>Scan cols (x)</label><input type="number" id="rCols" value="${cols}">
+    </div><div class="hint err" id="rErr"></div>
+    <div class="actions"><button onclick="closeModal()">Cancel</button><button class="primary" id="rOK">Load</button></div>`);
+  if(!isEmpad){ $("rPre").value="custom"; }
+  $("rPre").onchange=()=>{ if($("rPre").value==="empad"){ $("rDt").value="float32"; $("rEnd").value="le"; $("rW").value=128; $("rH").value=130; $("rKeep").value=128; $("rHdr").value=0; } };
+  const recompute=()=>{ const dt={float32:4,uint16:2,int16:2,uint8:1,uint32:4,int32:4,float64:8}[$("rDt").value]; const fb=(+$("rW").value)*(+$("rH").value)*dt; const n=Math.floor((f.size-(+$("rHdr").value))/fb);
+    $("rErr").textContent = n>0? `${n} frames fit in the file.` : "Frame size larger than file."; return n; };
+  ["rDt","rW","rH","rHdr","rPre"].forEach(id=>$(id).addEventListener("input",recompute)); recompute();
+  $("rOK").onclick=async()=>{
+    const dtName=$("rDt").value, T={float32:Float32Array,uint16:Uint16Array,int16:Int16Array,uint8:Uint8Array,uint32:Uint32Array,int32:Int32Array,float64:Float64Array}[dtName];
+    const W=+$("rW").value, Hs=+$("rH").value, Hk=Math.min(Hs,+$("rKeep").value), R=+$("rRows").value, C=+$("rCols").value, hdr=+$("rHdr").value, be=$("rEnd").value==="be";
+    const B=T.BYTES_PER_ELEMENT, fb=W*Hs*B, N=R*C;
+    if(!(R>0&&C>0)) { $("rErr").textContent="Enter the scan shape."; return; }
+    if(hdr+N*fb>f.size){ $("rErr").textContent=`Need ${N} frames × ${fb} bytes = ${(hdr+N*fb).toLocaleString()} bytes, but the file has ${f.size.toLocaleString()}.`; return; }
+    closeModal();
+    try{
+      busy(`Reading ${f.name}…`); await tick();
+      const buf=await f.slice(hdr,hdr+N*fb).arrayBuffer(); const src=new Uint8Array(buf);
+      if(be && B>1) swapBytes(src,0,src.length,B);
+      let arr;
+      if(Hk===Hs) arr=new T(buf);
+      else { arr=new T(N*W*Hk); const ob=new Uint8Array(arr.buffer), keep=W*Hk*B;
+        for(let i=0;i<N;i++){ ob.set(src.subarray(i*fb,i*fb+keep), i*keep); if((i&4095)===4095){ busy(`Unpacking frames… ${Math.round(100*i/N)}%`); await tick(); } } }
+      await setData(arr,R,C,Hk,W,f.name);
+    }catch(e){ showError(e); }
+  };
+}
+
+refreshSteps(); rowsVisibility(); renderResults();
+</script>
+</body>
+</html>
