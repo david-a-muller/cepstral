@@ -333,6 +333,7 @@ async function setData(arr, ny, nx, ky, kx, name){
   if(arr.length < N*K) throw new Error(`Array has ${arr.length} elements; expected ${N}×${K} = ${N*K}.`);
   if(arr instanceof BigInt64Array || arr instanceof BigUint64Array){ const f=new Float32Array(arr.length); for(let i=0;i<arr.length;i++) f[i]=Number(arr[i]); arr=f; }
   if(ky<4||kx<4) throw new Error(`Patterns of ${ky}×${kx} pixels are too small for an EWPC.`);
+  if(!canAllocate(N*K*4)) throw new TooLargeError(`This browser could not set aside ${gb(N*K*4)} for the EWPC of the whole dataset, which is kept in memory next to the data.`);
   Object.assign(S,{data:arr, ny, nx, ky, kx, N, K, name, dataId:S.dataId+1, ewpc:null, map:null, res:null, ref:null, mask:null, spots:[], sel:-1});
   $("mkOn").checked=false; $("basisPhi").value=0; $("dpShow").value="mean"; $("minSnr").value=1.5; document.querySelectorAll(".resrow").forEach(e=>e.hidden=true); $("saveResBtn").disabled=true; $("mapInfo").textContent="";
   busy("Computing mean / max patterns…"); await tick();
@@ -351,7 +352,7 @@ async function setData(arr, ny, nx, ky, kx, name){
   $("dpEmpty").style.display="none"; $("imEmpty").style.display="none";
   const dt = arr.constructor.name.replace("Array","");
   $("info").textContent = `${name} — scan ${ny}×${nx} (rows×cols), pattern ${ky}×${kx}, ${dt}, ${(arr.byteLength/1048576).toFixed(0)} MB`;
-  try{ await computeEWPC(); }catch(e){ busy(); throw e; }
+  try{ await computeEWPC(); }catch(e){ busy(); if(e instanceof TooLargeError||isOOM(e)){ S.data=null; S.ewpc=null; $("dpEmpty").style.display=""; $("imEmpty").style.display=""; $("info").textContent="Nothing loaded (not enough memory)."; } throw e; }
   suggestSpots(true);
   S.imSrc="spots"; $("imSrc").value="spots"; setSpace("ewpc", true); setTool("spots", true);
   $("saveImBtn").disabled=false;
@@ -360,7 +361,7 @@ async function setData(arr, ny, nx, ky, kx, name){
 }
 async function computeEWPC(){
   const {N,K,ky,kx}=S;
-  try{ S.ewpc=new Float32Array(N*K); }catch(e){ throw new Error(`Not enough memory to hold the EWPC of the whole dataset (${(N*K*4/1048576).toFixed(0)} MB). Try a smaller scan or crop the dataset.`); }
+  try{ S.ewpc=new Float32Array(N*K); }catch(e){ throw new TooLargeError(`Not enough memory to hold the EWPC of the whole dataset: it needs another ${gb(N*K*4)} next to the data itself.`); }
   const sum=new Float64Array(K), mx=new Float32Array(K).fill(-Infinity), tot=new Float32Array(N);
   const pool=await getPool(), cs=chunkSize(N,pool.length), jobs=[]; for(let b=0;b<N;b+=cs) jobs.push({b, e:Math.min(N,b+cs)});
   const tf=$("ewTf").value, lv=parseFloat($("logOff").value), logOff= lv>0 || (tf==="sqrt" && lv===0) ? lv : (tf==="sqrt"? 0 : 0.1); S.ewpcLogOff=logOff; S.ewpcTf=tf;
@@ -373,7 +374,7 @@ async function computeEWPC(){
   $("spaceSeg").querySelector('[data-v="ewpc"]').textContent = tf==="sqrt"? "√-cepstrum" : "EWPC (cepstrum)";
   $("status").textContent=`EWPC computed for ${N} patterns in ${(ms/1000).toFixed(1)} s${pool.length?` (${pool.length} threads)`:""}.`;
 }
-for(const id of ["logOff","ewTf"]) $(id).addEventListener("change",async()=>{ if(id==="ewTf") $("logOff").value = $("ewTf").value==="sqrt"? 0 : 0.1; if(!S.data) return; try{ await computeEWPC(); S.map=null; S.res=null; renderSpotList(); renderResults(); refreshSteps(); update(true,true); }catch(e){ showError(e); } });
+for(const id of ["logOff","ewTf"]) $(id).addEventListener("change",async()=>{ if(id==="ewTf") $("logOff").value = $("ewTf").value==="sqrt"? 0 : 0.1; if(!S.data) return; try{ await computeEWPC(); S.map=null; S.res=null; renderSpotList(); renderResults(); refreshSteps(); update(true,true); }catch(e){ loadError(e); } });
 
 // ---------------------------------------------------------------- virtual images
 function buildMask(d){
@@ -1311,15 +1312,69 @@ window.addEventListener("dragleave",e=>{ dragN--; if(dragN<=0){ dragN=0; $("drop
 window.addEventListener("dragover",e=>e.preventDefault());
 window.addEventListener("drop",e=>{ e.preventDefault(); dragN=0; $("drop").style.display="none"; const f=e.dataTransfer.files[0]; if(f) openFile(f); });
 
+// ---------------------------------------------------------------- file-size limits
+// Everything is held in browser memory, and so is the EWPC of every pattern (4 bytes per element, on top of the data).
+//  * HDF5 / EMD / py4DSTEM / MATLAB v7.3 go through h5wasm, a 32-bit WebAssembly build of the HDF5 library: the
+//    dataset is read inside WebAssembly memory, which cannot exceed 4 GB, so the dataset must be under ~3.5 GB.
+//  * Any format: the browser must be able to allocate each array as one block. Chrome/Edge cap a single block at
+//    tens of GB but in practice stop at the free memory; Firefox caps it at 8 GB; Safari is more restrictive.
+// Peak memory while loading, as a multiple of the file size (copies made by each loader):
+const LOAD_COPIES={hdf5:3, mat:3, tiff:2, npy:1, raw:1};
+const GiB=2**30, WASM_MAX=3.5*GiB, WARN_AT=2*GiB;
+const gb=b=> b<0.1*GiB ? (b/1048576).toFixed(0)+" MB" : (b/GiB).toFixed(b<10*GiB?2:1)+" GB";
+class TooLargeError extends Error{ constructor(msg){ super(msg); this.name="TooLargeError"; } }
+// a RangeError from an allocation, or WebAssembly running out of memory inside h5wasm
+const isOOM=e=>{ const m=String(e&&e.message||e); return (e instanceof RangeError && /alloc|array buffer length|typed array length|Invalid array length/i.test(m))
+  || /out of memory|enlarge memory|Aborted\(OOM\)|Memory\.grow|maximum memory|Cannot allocate/i.test(m); };
+// can the browser allocate one block of this size right now? (V8 garbage-collects and retries before giving up)
+function canAllocate(bytes){ if(!(bytes>0)) return true; try{ new ArrayBuffer(bytes); return true; }catch(e){ return false; } }
+function tooLargeHTML(f, detail){
+  const nm=((f&&f.name)||S.name||"This dataset").replace(/</g,"&lt;"), sz=f&&f.size? ` is ${gb(f.size)}` : "";
+  return `<h3 class="err">Too large to open in the browser</h3>
+    <div class="hint"><b>${nm}</b>${sz}. ${detail}</div>
+    <div class="hint" style="margin-top:8px">What helps:<br>
+      · Bin or crop the scan first, e.g. in py4DSTEM: <code>dc.bin_R(2)</code> (4× smaller), or crop the scan; or save as <code>uint16</code> / <code>float32</code> instead of <code>float64</code>. Bin the scan rather than the detector: binning the detector moves the EWPC peaks closer to the centre.<br>
+      · Close other tabs and applications to free memory, or use a machine with more RAM.<br>
+      · Chrome or Edge can hold the largest files; Safari the smallest.<br>
+      · For files much bigger than memory, use the py4DGUI cepstral strain plugin, which reads from disk.</div>
+    <div class="actions"><button onclick="closeModal()">OK</button></div>`;
+}
+function showTooLarge(f, detail){ busy(); modal(tooLargeHTML(f, detail)); }
+// before reading: refuse what cannot work, and ask before loading something very large.
+// dataBytes / elems: size and element count of the data block when known (npy, raw); otherwise the file size and float32 are assumed
+async function checkFileSize(f, kind, dataBytes, elems){
+  const bytes=dataBytes||f.size, copies=LOAD_COPIES[kind]||2, ew=4*(elems||f.size/4), peak=f.size*copies+ew;
+  if(kind==="hdf5" && f.size>WASM_MAX && !dataBytes)
+    throw new TooLargeError(`HDF5 files are read with a WebAssembly build of the HDF5 library, which can address at most 4 GB, so the dataset has to be under about ${gb(WASM_MAX)}.`);
+  if(!canAllocate(bytes))
+    throw new TooLargeError(`This browser could not set aside ${gb(bytes)} in one block for the data right now (loading this format needs about ${gb(peak)} in total, including the EWPC of every pattern).`);
+  if(elems && !canAllocate(ew))
+    throw new TooLargeError(`The data fits, but this browser could not also set aside ${gb(ew)} for the EWPC of every pattern (about ${gb(peak)} in total).`);
+  if(peak>WARN_AT){
+    const mem=navigator.deviceMemory? ` This computer reports at least ${navigator.deviceMemory} GB of RAM.` : "";
+    const ok=await new Promise(res=>{ modal(`<h3>Large file</h3><div class="hint"><b>${f.name.replace(/</g,"&lt;")}</b> is ${gb(f.size)}. Loading it needs about <b>${gb(peak)}</b> of free memory, including the EWPC of every pattern (${gb(ew)}).${mem} The page may become slow, or the browser may stop it if memory runs out.</div>
+      <div class="actions"><button id="lgNo">Cancel</button><button class="primary" id="lgYes">Load anyway</button></div>`);
+      $("lgNo").onclick=()=>{ closeModal(); res(false); }; $("lgYes").onclick=()=>{ closeModal(); res(true); }; });
+    if(!ok) return false;
+  }
+  return true;
+}
+let LAST_FILE=null;
+function loadError(e, f){
+  f=f||LAST_FILE;
+  if(e instanceof TooLargeError) return showTooLarge(f, e.message);
+  if(isOOM(e)) return showTooLarge(f, `The browser ran out of memory while reading it (${String(e&&e.message||e).replace(/</g,"&lt;").slice(0,160)}).`);
+  showError(e);
+}
 async function openFile(f){
-  const ext=(f.name.split(".").pop()||"").toLowerCase();
+  const ext=(f.name.split(".").pop()||"").toLowerCase(); LAST_FILE=f;
   try{
-    if(["h5","hdf5","emd","py4dstem","nxs","hdf"].includes(ext)) await loadHDF5(f);
-    else if(["tif","tiff"].includes(ext)) await loadTIFF(f);
-    else if(ext==="npy") await loadNPY(f);
-    else if(ext==="mat") await loadMAT(f);
-    else await rawDialog(f);
-  }catch(e){ showError(e); }
+    if(["h5","hdf5","emd","py4dstem","nxs","hdf"].includes(ext)){ if(await checkFileSize(f,"hdf5")) await loadHDF5(f); }
+    else if(["tif","tiff"].includes(ext)){ if(await checkFileSize(f,"tiff")) await loadTIFF(f); }
+    else if(ext==="npy") await loadNPY(f);      // checks once the header gives the element count
+    else if(ext==="mat"){ if(await checkFileSize(f,"mat")) await loadMAT(f); }
+    else await rawDialog(f);                    // the raw dialog checks once it knows how much of the file is data
+  }catch(e){ loadError(e,f); }
 }
 
 // ask user for scan shape of an (N, ky, kx) stack
@@ -1330,7 +1385,7 @@ function askScanShape(N, ky, kx, name, hint, onOK){
    <div class="hint err" id="mErr"></div>
    <div class="actions"><button onclick="closeModal()">Cancel</button><button class="primary" id="mOK">Load</button></div>`);
   $("mRows").addEventListener("input",()=>{ const r=+$("mRows").value; if(r>0 && N%r===0) $("mCols").value=N/r; });
-  $("mOK").onclick=async()=>{ const r=+$("mRows").value, c=+$("mCols").value; if(r*c>N||r<1||c<1){ $("mErr").textContent=`rows × cols must be ≤ ${N}`; return; } closeModal(); try{ await onOK(r,c); }catch(e){ showError(e); } };
+  $("mOK").onclick=async()=>{ const r=+$("mRows").value, c=+$("mCols").value; if(r*c>N||r<1||c<1){ $("mErr").textContent=`rows × cols must be ≤ ${N}`; return; } closeModal(); try{ await onOK(r,c); }catch(e){ loadError(e); } };
 }
 
 // ---------------------------------------------------------------- HDF5 (h5wasm)
@@ -1353,6 +1408,9 @@ const H5HINT={
   scanPair:["scanshape","scansize","navigationshape","navshape","scandimensions","realspaceshape"]};
 function h5Nums(v){ if(v==null) return []; if(typeof v==="string") return (v.match(/\d+/g)||[]).map(Number);
   if(typeof v==="number"||typeof v==="bigint") return [Number(v)]; if(v.length!==undefined) return Array.from(v,Number); return []; }
+// bytes per element of an h5wasm dtype string ("<f", "<d", "<H", ">i", "<f4", "uint16", ...)
+function h5Bytes(dt){ dt=String(dt); const m=/(\d+)$/.exec(dt); if(m && /[a-z]\d+$/i.test(dt)) return /int|uint|float/i.test(dt)? +m[1]/8 : +m[1];
+  const c=dt.replace(/^[<>|=!]/,"")[0]; return ({b:1,B:1,h:2,H:2,e:2,i:4,I:4,l:4,L:4,f:4,q:8,Q:8,d:8,g:16}[c])||4; }
 async function loadHDF5(f, mat=false){
   busy("Loading HDF5 reader…"); const {h5,FS}=await getH5();
   busy(`Reading ${f.name} (${(f.size/1048576).toFixed(0)} MB)…`); await tick();
@@ -1384,12 +1442,18 @@ async function loadHDF5(f, mat=false){
   const size=s=>s.reduce((a,b)=>a*b,1);
   found.sort((a,b)=>(b.shape.length-a.shape.length)||(size(b.shape)-size(a.shape)));
   if(mat){
-    const read=async(entry, rows, cols)=>{ busy(`Reading ${entry.path}…`); await tick();
+    const read=async(entry, rows, cols)=>{
+      const nbytes=entry.shape.reduce((a,b)=>a*b,1)*h5Bytes(entry.dtype);
+      if(nbytes>WASM_MAX){ cleanup(); throw new TooLargeError(`The variable ${entry.path.slice(1)} is ${gb(nbytes)}; MATLAB v7.3 files are HDF5, and the WebAssembly HDF5 reader can only read datasets under about ${gb(WASM_MAX)}.`); }
+      busy(`Reading ${entry.path}…`); await tick();
       let v=file.get(entry.path.slice(1)).value; cleanup(); if(Array.isArray(v)) v=Float32Array.from(v);
       await matSet(v, entry.shape.slice().reverse(), ORD_SAVED, f.name+":"+entry.path.slice(1), rows, cols); };
     matDialog(found.map(d=>({name:d.path.slice(1), dims:d.shape.slice().reverse(), dtype:d.dtype})), f.name, cleanup,
       (i,ord,r,c)=>{ ORD_SAVED=ord; return read(found[i],r,c); }); return; }
   h5LayoutDialog(f.name, found, hints, cleanup, async(entry, L)=>{
+    const nbytes=entry.shape.reduce((a,b)=>a*b,1)*h5Bytes(entry.dtype);
+    if(nbytes>WASM_MAX){ cleanup(); throw new TooLargeError(`The dataset ${entry.path} is ${gb(nbytes)}; the WebAssembly HDF5 reader can only read datasets under about ${gb(WASM_MAX)} (4 GB address space).`); }
+    if(!canAllocate(nbytes)){ cleanup(); throw new TooLargeError(`This browser could not set aside ${gb(nbytes)} for the dataset ${entry.path} right now.`); }
     busy(`Reading ${entry.path}…`); await tick();
     let v=file.get(entry.path.slice(1)).value; cleanup(); if(Array.isArray(v)) v=Float32Array.from(v);
     if(L.patFirst){ busy("Reordering (patterns stored first)…"); await tick();   // [K][N] → [N][K]
@@ -1446,7 +1510,7 @@ function h5LayoutDialog(fname, found, hints, cleanup, onOK){
     if(ky*kx!==L.K){ $("mErr").textContent=`Pattern rows × cols must equal ${L.K}.`; return; }
     if(ny<1||nx<1||ny*nx>L.N){ $("mErr").textContent=`Scan rows × cols must be at most ${L.N}.`; return; }
     if(L.patFirst && ny*nx!==L.N){ $("mErr").textContent=`With patterns stored first, scan rows × cols must equal ${L.N}.`; return; }
-    closeModal(); try{ await onOK(e,{...L,ky,kx,ny,nx}); }catch(err){ cleanup(); showError(err); } };
+    closeModal(); try{ await onOK(e,{...L,ky,kx,ny,nx}); }catch(err){ cleanup(); loadError(err); } };
 }
 
 // ---------------------------------------------------------------- TIFF
@@ -1590,7 +1654,7 @@ function matDialog(list, fname, cleanup, onOK){
   $("mDs").addEventListener("change",guess); guess();
   $("mCancel").onclick=()=>{ cleanup(); closeModal(); };
   $("mOK").onclick=async()=>{ const i=+$("mDs").value, ord=$("mOrd").value, d=list[i]; closeModal();
-    try{ if(d.dims.length===4) await onOK(i,ord); else askScanShape(d.dims[2],d.dims[0],d.dims[1],d.name,null,(r,c)=>onOK(i,ord,r,c)); }catch(e){ cleanup(); showError(e); } };
+    try{ if(d.dims.length===4) await onOK(i,ord); else askScanShape(d.dims[2],d.dims[0],d.dims[1],d.name,null,(r,c)=>onOK(i,ord,r,c)); }catch(e){ cleanup(); loadError(e); } };
 }
 // column-major MATLAB data → our row-major (scan row, scan col, k row, k col)
 async function matSet(src, dims, ord, name, rows, cols){
@@ -1611,7 +1675,7 @@ async function matSet(src, dims, ord, name, rows, cols){
 // ---------------------------------------------------------------- NPY
 async function loadNPY(f){
   busy(`Reading ${f.name}…`); await tick();
-  const buf=await f.arrayBuffer(), u8=new Uint8Array(buf), dv=new DataView(buf);
+  const hb=await f.slice(0,Math.min(f.size,1<<16)).arrayBuffer(), u8=new Uint8Array(hb), dv=new DataView(hb);   // header only
   if(u8[0]!==0x93||String.fromCharCode(...u8.subarray(1,6))!=="NUMPY") throw new Error("Not a .npy file.");
   const major=u8[6], hl= major===1? dv.getUint16(8,true) : dv.getUint32(8,true), ho= major===1?10:12;
   const hdr=new TextDecoder().decode(u8.subarray(ho,ho+hl));
@@ -1621,7 +1685,10 @@ async function loadNPY(f){
   const T={"f4":Float32Array,"f8":Float64Array,"u1":Uint8Array,"u2":Uint16Array,"u4":Uint32Array,"i1":Int8Array,"i2":Int16Array,"i4":Int32Array,"i8":BigInt64Array,"u8":BigUint64Array}[descr.slice(1)];
   if(!T) throw new Error(`Unsupported dtype ${descr}`);
   const start=ho+hl, n=shape.reduce((a,b)=>a*b,1), bytes=n*T.BYTES_PER_ELEMENT;
-  const copy=buf.slice(start,start+bytes);
+  if(start+bytes>f.size) throw new Error(`The file is truncated: the header promises ${bytes.toLocaleString()} data bytes.`);
+  busy(); if(!await checkFileSize(f,"npy",bytes,n)) return;
+  busy(`Reading ${f.name}…`); await tick();
+  const copy=await f.slice(start,start+bytes).arrayBuffer();   // the data block only, read straight from the file
   if(descr[0]===">" && T.BYTES_PER_ELEMENT>1) swapBytes(new Uint8Array(copy),0,bytes,T.BYTES_PER_ELEMENT);
   const arr=new T(copy); busy();
   if(shape.length===4) await setData(arr,...shape,f.name);
@@ -1660,15 +1727,18 @@ async function rawDialog(f){
     if(hdr+N*fb>f.size){ $("rErr").textContent=`Need ${N} frames × ${fb} bytes = ${(hdr+N*fb).toLocaleString()} bytes, but the file has ${f.size.toLocaleString()}.`; return; }
     closeModal();
     try{
+      if(!await checkFileSize(f,"raw",N*W*Hk*B,N*W*Hk)) return;
       busy(`Reading ${f.name}…`); await tick();
-      const buf=await f.slice(hdr,hdr+N*fb).arrayBuffer(); const src=new Uint8Array(buf);
-      if(be && B>1) swapBytes(src,0,src.length,B);
       let arr;
-      if(Hk===Hs) arr=new T(buf);
-      else { arr=new T(N*W*Hk); const ob=new Uint8Array(arr.buffer), keep=W*Hk*B;
-        for(let i=0;i<N;i++){ ob.set(src.subarray(i*fb,i*fb+keep), i*keep); if((i&4095)===4095){ busy(`Unpacking frames… ${Math.round(100*i/N)}%`); await tick(); } } }
+      if(Hk===Hs){ const buf=await f.slice(hdr,hdr+N*fb).arrayBuffer(); if(be && B>1) swapBytes(new Uint8Array(buf),0,buf.byteLength,B); arr=new T(buf); }
+      else { // crop each frame while reading the file in ~64 MB pieces: no second full-size copy
+        arr=new T(N*W*Hk); const ob=new Uint8Array(arr.buffer), keep=W*Hk*B, per=Math.max(1,Math.floor(64*2**20/fb));
+        for(let i0=0;i0<N;i0+=per){ const n=Math.min(per,N-i0), src=new Uint8Array(await f.slice(hdr+i0*fb, hdr+(i0+n)*fb).arrayBuffer());
+          if(be && B>1) swapBytes(src,0,src.length,B);
+          for(let i=0;i<n;i++) ob.set(src.subarray(i*fb,i*fb+keep), (i0+i)*keep);
+          busy(`Reading frames… ${Math.round(100*(i0+n)/N)}%`); await tick(); } }
       await setData(arr,R,C,Hk,W,f.name);
-    }catch(e){ showError(e); }
+    }catch(e){ loadError(e,f); }
   };
 }
 

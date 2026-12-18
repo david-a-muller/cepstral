@@ -78,7 +78,24 @@ The loaders are the same as in the 4D-STEM Browser:
 | EMPAD `.raw` | 128×130 float32 frames, with the two metadata rows dropped. The scan size is read from file names like `scan_x256_y256.raw`. |
 | NumPy `.npy` | 3D or 4D, C-ordered arrays. |
 
-The EWPC of the whole dataset is kept in memory alongside the data, so the browser needs about twice the file size in RAM. Files up to about 1 GB are practical.
+### File size
+
+The whole dataset is held in the browser's memory, and so is the EWPC of every pattern (4 bytes per element), so the limit depends on the format, the browser and the free memory:
+
+| Format | Memory needed while loading | Hard limit |
+|---|---|---|
+| NumPy `.npy`, EMPAD / raw binary | about 1× the file size, plus the EWPC | none beyond the browser's single-block limit |
+| TIFF stacks | about 2×, plus the EWPC | as above |
+| MATLAB `.mat` (v5/v7) | about 3×, plus the EWPC | as above |
+| HDF5 / EMD / py4DSTEM, MATLAB v7.3 | about 3×, plus the EWPC | the dataset must be under about 3.5 GB: the HDF5 reader is a 32-bit WebAssembly build, which can address at most 4 GB |
+
+- **EWPC:** for float32 data it equals the data size, so a 1 GB float32 file needs about 2 GB once loaded, and more at the peak of loading.
+- **Browser limits:** Chrome and Edge allow single blocks of tens of GB, so there the free RAM is what limits you. Firefox caps a single block at 8 GB. Safari is more restrictive.
+- **On loading:**
+  - Before reading, the app checks that it can allocate the data and the EWPC, and refuses files over the HDF5 limit.
+  - It asks before loading anything that needs more than 2 GB.
+  - If the browser runs out of memory part-way, it says so instead of failing silently.
+- **What fits:** for comfortable work keep files to about a GB. To reduce a larger file, bin the scan first, e.g. `dc.bin_R(2)` in py4DSTEM (binning the detector, `bin_Q`, moves the EWPC peaks closer to the centre), or crop it. Files much bigger than memory need a tool that reads from disk, such as the py4DGUI cepstral strain plugin.
 
 ## Demo data sets
 
